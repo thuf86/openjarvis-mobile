@@ -82,7 +82,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [33, 36]
+        api: [34, 36]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -116,7 +116,11 @@ jobs:
           ram-size: 6144M
           disk-size: 6G
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: node frontend/android/e2e/run.mjs /tmp/apk/openjarvis-e2e.apk /tmp/e2e
+          # Play services update themselves on first boot and, with them, Android
+          # ends every app that uses them, ours included.
+          script: |
+            adb shell pm disable-user --user 0 com.google.android.gms || true
+            node frontend/android/e2e/run.mjs /tmp/apk/openjarvis-e2e.apk /tmp/e2e
       - name: Keep the evidence
         if: always()
         env: { GH_TOKEN: "${{ github.token }}" }

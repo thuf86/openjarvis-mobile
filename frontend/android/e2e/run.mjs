@@ -24,7 +24,7 @@ async function open() {
   device.setDefaultTimeout(60000);
   const view = await device.webView({ pkg: PKG });
   page = await view.page();
-  page.setDefaultTimeout(30000);
+  page.setDefaultTimeout(60000);
 }
 const shot = (name) => writeFileSync(`${out}/${name}.png`, adb('exec-out', 'screencap', '-p'));
 
@@ -40,9 +40,17 @@ async function step(name, action) {
   await sleep(500);
   shot(name.replace(/[^a-z0-9]+/gi, '-').toLowerCase());
 }
+// Software-rendered emulators take seconds per frame, so waiting for elements to
+// stop moving times out. The tap still lands on real coordinates.
+const tap = async (selector, options = {}) => {
+  const target = typeof selector === 'string' ? page.locator(selector).first() : selector;
+  await target.waitFor({ timeout: 60000, ...options });
+  await target.click({ force: true, timeout: 60000 });
+};
+const tab = (name) => tap(`nav[aria-label="Navegação principal"] >> text=${name}`);
 const send = async (text) => {
   await page.fill('textarea', text);
-  await page.click('button[aria-label="Enviar mensagem"]');
+  await tap('button[aria-label="Enviar mensagem"]');
 };
 const lastReply = () => page.locator('.prose').last().innerText();
 const finished = (timeout) => page.waitForFunction(
@@ -59,18 +67,19 @@ await step('01 welcome', async () => {
   return page.evaluate(() => navigator.userAgent.match(/Chrome\/\S+/)[0]);
 });
 await step('02 device screen', async () => {
-  await page.click('text=Usar só este celular');
+  await tap('text=Usar só este celular');
   await page.waitForSelector('text=Recomendados');
   return page.locator('text=/Memória: /').innerText();
 });
 await step('03 download starts', async () => {
-  await page.uncheck('input[type=checkbox]');
-  await page.click('button[aria-label*="Qwen3.5-0.8B"]');
+  await tap('input[type=checkbox]');
+  if (await page.isChecked('input[type=checkbox]')) throw new Error('checkbox did not change');
+  await tap('button[aria-label*="Qwen3.5-0.8B"]');
   await page.waitForSelector('text=/\\d+% ·/', { timeout: 90000 });
 });
 await step('04 download finishes', async () => {
   await page.waitForSelector('button:text-is("Conversar")', { timeout: 900000 });
-  await page.click('button:text-is("Conversar")');
+  await tap('button:text-is("Conversar")');
   await page.waitForSelector(`header >> text=${MODEL}`);
 });
 await step('05 answers offline', async () => {
@@ -96,7 +105,7 @@ await step('06 remembers the conversation', async () => {
 });
 await step('07 stops when asked', async () => {
   await send('Escreva um texto bem longo sobre a história do Brasil.');
-  await page.click('button[title="Parar geração"]', { timeout: 120000 });
+  await tap('button[title="Parar geração"]', { timeout: 120000 });
   await finished(15000);
 });
 await step('08 keyboard keeps the input visible', async () => {
@@ -116,40 +125,40 @@ await step('09 back closes the keyboard then minimises', async () => {
   await sleep(1000);
 });
 await step('10 wrong key is explained', async () => {
-  await page.click('nav >> text=Agentes');
-  await page.click('main >> button:text-is("Conectar")');
-  await page.click('text=Digitar endereço');
+  await tab('Agentes');
+  await tap('main >> button:text-is("Conectar")');
+  await tap('text=Digitar endereço');
   await page.fill('input[type=url]', '10.0.2.2:8000');
   await page.fill('input[type=password]', 'wrong');
-  await page.locator('button:text-is("Conectar")').click();
+  await tap(page.locator('button:text-is("Conectar")'));
   await page.waitForSelector('text=recusou a chave');
 });
 await step('11 connects over plain HTTP', async () => {
   await page.fill('input[type=password]', process.env.JARVIS_KEY);
-  await page.locator('button:text-is("Conectar")').click();
+  await tap(page.locator('button:text-is("Conectar")'));
   await page.waitForSelector('textarea[placeholder*="Mensagem"]');
 });
 await step('12 chats with the computer', async () => {
-  await page.click(`header >> text=${MODEL}`);
-  await page.click('text=qwen3.5:4b');
-  await page.click('button[aria-label="Nova conversa"]');
+  await tap(`header >> text=${MODEL}`);
+  await tap('text=qwen3.5:4b');
+  await tap('button[aria-label="Nova conversa"]');
   await send('Resuma meu dia');
   await page.waitForSelector('text=Revisar o relatório', { timeout: 60000 });
 });
 await step('13 agents', async () => {
-  await page.click('nav >> text=Agentes');
+  await tab('Agentes');
   await page.waitForSelector('text=Nenhum agente ainda');
 });
 await step('14 sources', async () => {
-  await page.click('nav >> text=Fontes');
+  await tab('Fontes');
   await page.waitForSelector('text=Hacker News');
 });
 await step('15 dashboard', async () => {
-  await page.click('nav >> text=Painel');
+  await tab('Painel');
   await page.waitForSelector('text=Monitor de energia');
 });
 await step('16 settings', async () => {
-  await page.click('nav >> text=Ajustes');
+  await tab('Ajustes');
   await page.waitForSelector('text=Idioma');
 });
 await step('17 state survives a restart', async () => {
@@ -159,21 +168,29 @@ await step('17 state survives a restart', async () => {
   await page.waitForSelector('header >> text=qwen3.5:4b', { timeout: 60000 });
 });
 await step('18 finds other models', async () => {
-  await page.click('button[aria-label="Abrir menu"]');
-  await page.click('aside >> text=Modelos no celular');
+  await tap('button[aria-label="Abrir menu"]');
+  await tap('aside >> text=Modelos no celular');
   await page.fill('input[type=search]', 'Qwen3.5 0.8B uncensored');
-  await page.click('button[aria-label="Buscar"]');
+  await tap('button[aria-label="Buscar"]');
   await page.waitForSelector('button[aria-expanded]', { timeout: 60000 });
-  await page.locator('button[aria-expanded]').first().click();
+  await tap(page.locator('button[aria-expanded]').first());
   await page.waitForSelector('button[aria-label^="Baixar "]');
   await page.locator('button[aria-expanded]').first().scrollIntoViewIfNeeded();
   return `${await page.locator('button[aria-expanded]').count()} repositories`;
 });
 await step('19 deletes a model', async () => {
   const remove = page.locator(`button[aria-label="Excluir ${MODEL}.gguf"]`);
-  await remove.click();
-  await remove.click();
+  await tap(remove);
+  await tap(remove);
   await remove.waitFor({ state: 'detached' });
+});
+
+await step('20 recovers when Android ends the page process', async () => {
+  const session = await page.context().newCDPSession(page);
+  session.send('Page.crash').catch(() => {});
+  await sleep(8000);
+  await open();
+  await page.waitForSelector('header button[aria-label="Abrir menu"]', { timeout: 60000 });
 });
 
 const log = adb('logcat', '-d').toString();
