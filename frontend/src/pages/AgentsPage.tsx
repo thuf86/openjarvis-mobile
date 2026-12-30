@@ -68,6 +68,7 @@ import { listConnectors, connectSource } from '../lib/connectors-api';
 import type { ToolCallInfo } from '../types';
 import { ToolCallCard } from '../components/Chat/ToolCallCard';
 import { getAgentSchedule, normalizeAgentSchedule } from '../lib/agent-schedule';
+import { hourLabel, tx } from '../lib/i18n';
 
 // ---------------------------------------------------------------------------
 // Status helpers
@@ -127,42 +128,37 @@ function formatCost(cost?: number): string {
 }
 
 function formatRelativeTime(ts?: number | null): string {
-  if (!ts) return 'Never';
+  if (!ts) return tx('Never');
   const diff = Date.now() - ts * 1000;
   const mins = Math.floor(diff / 60000);
-  if (mins < 1) return 'Just now';
-  if (mins < 60) return `${mins}m ago`;
+  if (mins < 1) return tx('Just now');
+  if (mins < 60) return tx('{0}m ago', mins);
   const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
-  return `${Math.floor(hours / 24)}d ago`;
+  if (hours < 24) return tx('{0}h ago', hours);
+  return tx('{0}d ago', Math.floor(hours / 24));
 }
 
 function formatSchedule(type?: string, value?: string): string {
-  if (!type || type === 'manual') return 'Manual';
+  if (!type || type === 'manual') return tx('Manual');
   if (type === 'cron' && value) {
     // Try to display human-readable for common cron patterns
     const parts = value.trim().split(/\s+/);
     if (parts.length === 5) {
       const [min, hour, , , dow] = parts;
       const hourNum = parseInt(hour, 10);
-      const formatHour = (h: number) => {
-        if (h === 0) return '12:00 AM';
-        if (h < 12) return `${h}:00 AM`;
-        if (h === 12) return '12:00 PM';
-        return `${h - 12}:00 PM`;
-      };
+      const formatHour = (h: number) => hourLabel(h, true);
       // Daily pattern: 0 H * * *
       if (min === '0' && !isNaN(hourNum) && parts[2] === '*' && parts[3] === '*' && dow === '*') {
-        return `Daily at ${formatHour(hourNum)}`;
+        return tx('Daily at {0}', formatHour(hourNum));
       }
       // Weekly pattern: 0 H * * days
       if (min === '0' && !isNaN(hourNum) && parts[2] === '*' && parts[3] === '*' && dow !== '*') {
-        const DAY_NAMES: Record<string, string> = { '1': 'Mon', '2': 'Tue', '3': 'Wed', '4': 'Thu', '5': 'Fri', '6': 'Sat', '7': 'Sun' };
+        const DAY_NAMES: Record<string, string> = { '1': tx('Mon'), '2': tx('Tue'), '3': tx('Wed'), '4': tx('Thu'), '5': tx('Fri'), '6': tx('Sat'), '7': tx('Sun') };
         const dayList = dow.split(',').map(d => DAY_NAMES[d] || d).join(', ');
-        return `Weekly on ${dayList} at ${formatHour(hourNum)}`;
+        return tx('Weekly on {0} at {1}', dayList, formatHour(hourNum));
       }
     }
-    return `Cron: ${value}`;
+    return tx('Cron: {0}', value);
   }
   if (type === 'cron') return 'Cron';
   if (type === 'interval' && value) {
@@ -175,11 +171,11 @@ function formatSchedule(type?: string, value?: string): string {
       if (h > 0) parts.push(`${h}h`);
       if (m > 0) parts.push(`${m}m`);
       if (s > 0) parts.push(`${s}s`);
-      return `Every ${parts.join(' ') || '0s'}`;
+      return tx('Every {0}', parts.join(' ') || '0s');
     }
-    return `Every ${value}`;
+    return tx('Every {0}', value);
   }
-  return type || 'Manual';
+  return type || tx('Manual');
 }
 
 function formatAgentSchedule(agent: ManagedAgent): string {
@@ -193,14 +189,14 @@ function formatAgentSchedule(agent: ManagedAgent): string {
 
 const CATEGORY_MAP: Record<string, string> = {
   communication: 'Communication',
-  channel: 'Communication',
+  channel: tx('Communication'),
   search: 'Search & Browse',
   browser: 'Search & Browse',
-  code: 'Code & Dev',
-  system: 'Code & Dev',
+  code: tx('Code & Dev'),
+  system: tx('Code & Dev'),
   filesystem: 'Files & Data',
   memory: 'Memory & Knowledge',
-  knowledge_graph: 'Memory & Knowledge',
+  knowledge_graph: tx('Memory & Knowledge'),
   reasoning: 'Reasoning & AI',
   math: 'Reasoning & AI',
   inference: 'Reasoning & AI',
@@ -228,6 +224,28 @@ const CATEGORY_ORDER = [
   'Communication', 'Search & Browse', 'Code & Dev', 'Files & Data',
   'Memory & Knowledge', 'Reasoning & AI', 'Media',
 ];
+
+// The bundled templates reach the page in English; custom ones stay as written.
+const TEMPLATE_TEXT: Record<string, { name: string; description: string }> = {
+  inbox_triager: {
+    name: tx('Inbox Triager'),
+    description: tx('Monitors email and messaging channels, categorizes and summarizes by priority.'),
+  },
+  research_monitor: {
+    name: tx('Research Monitor'),
+    description: tx('Searches papers, news, blogs on your topic. Stores findings in memory.'),
+  },
+  personal_deep_research: {
+    name: tx('Personal Deep Research'),
+    description: tx('Searches your personal data and produces cited reports.'),
+  },
+  code_reviewer: {
+    name: tx('Code Reviewer'),
+    description: tx('Monitors a repository for changes, reviews code quality, and identifies bugs.'),
+  },
+};
+
+const templateText = (tpl: { id: string; name: string; description: string }) => TEMPLATE_TEXT[tpl.id] ?? tpl;
 
 const POPULAR_TOOLS = new Set([
   'slack', 'email', 'telegram', 'whatsapp',
@@ -278,16 +296,16 @@ interface WizardState {
 
 
 const TEMPLATE_INSTRUCTIONS: Record<string, string> = {
-  'daily-briefing': 'Every morning, give me a fun quote of the day, summarize my top important emails, list any meetings today from my calendar, and tell me the weather for [my city].',
-  'daily_briefing': 'Every morning, give me a fun quote of the day, summarize my top important emails, list any meetings today from my calendar, and tell me the weather for [my city].',
-  'research-monitor': 'Search for the latest news and papers on [your topic]. Summarize the top 3 most relevant findings and explain why they matter.',
-  'research_monitor': 'Search for the latest news and papers on [your topic]. Summarize the top 3 most relevant findings and explain why they matter.',
-  'code-reviewer': 'Review the latest commits in [repo]. Check for bugs, security issues, and style violations. Summarize findings with file paths and line numbers.',
-  'code_reviewer': 'Review the latest commits in [repo]. Check for bugs, security issues, and style violations. Summarize findings with file paths and line numbers.',
-  'meeting-prep': 'Before my next meeting, pull context from my emails, messages, and past meetings with the attendees. Summarize key topics and suggest talking points.',
-  'meeting_prep': 'Before my next meeting, pull context from my emails, messages, and past meetings with the attendees. Summarize key topics and suggest talking points.',
-  'personal_deep_research': 'Search across all my personal data — messages, emails, meetings, documents, and notes — to answer [my question]. Cite your sources.',
-  'inbox_triager': 'Check my recent emails and messages. Categorize them by priority (urgent, important, FYI, spam). Summarize the top items I should act on.',
+  'daily-briefing': tx('Every morning, give me a fun quote of the day, summarize my top important emails, list any meetings today from my calendar, and tell me the weather for [my city].'),
+  'daily_briefing': tx('Every morning, give me a fun quote of the day, summarize my top important emails, list any meetings today from my calendar, and tell me the weather for [my city].'),
+  'research-monitor': tx('Search for the latest news and papers on [your topic]. Summarize the top 3 most relevant findings and explain why they matter.'),
+  'research_monitor': tx('Search for the latest news and papers on [your topic]. Summarize the top 3 most relevant findings and explain why they matter.'),
+  'code-reviewer': tx('Review the latest commits in [repo]. Check for bugs, security issues, and style violations. Summarize findings with file paths and line numbers.'),
+  'code_reviewer': tx('Review the latest commits in [repo]. Check for bugs, security issues, and style violations. Summarize findings with file paths and line numbers.'),
+  'meeting-prep': tx('Before my next meeting, pull context from my emails, messages, and past meetings with the attendees. Summarize key topics and suggest talking points.'),
+  'meeting_prep': tx('Before my next meeting, pull context from my emails, messages, and past meetings with the attendees. Summarize key topics and suggest talking points.'),
+  'personal_deep_research': tx('Search across all my personal data — messages, emails, meetings, documents, and notes — to answer [my question]. Cite your sources.'),
+  'inbox_triager': tx('Check my recent emails and messages. Categorize them by priority (urgent, important, FYI, spam). Summarize the top items I should act on.'),
 };
 
 function Tooltip({ text }: { text: string }) {
@@ -324,28 +342,28 @@ const TOOL_CATEGORY_ORDER = [
 ];
 
 const TOOL_CATEGORY_LABELS: Record<string, string> = {
-  filesystem: 'filesystem',
-  system: 'shell & exec',
-  code: 'code & repl',
-  vcs: 'git',
-  storage: 'memory · storage',
-  memory: 'memory',
-  knowledge: 'knowledge',
-  knowledge_graph: 'knowledge graph',
-  search: 'search',
-  network: 'network',
-  browser: 'browser',
-  database: 'database',
-  data: 'data',
-  math: 'math',
-  reasoning: 'reasoning',
-  inference: 'inference',
-  media: 'media',
-  audio: 'audio',
-  skill: 'skills',
-  channel: 'channel primitives',
-  communication: 'channels',
-  other: 'other',
+  filesystem: tx('filesystem'),
+  system: tx('shell & exec'),
+  code: tx('code & repl'),
+  vcs: tx('git'),
+  storage: tx('memory · storage'),
+  memory: tx('memory'),
+  knowledge: tx('knowledge'),
+  knowledge_graph: tx('knowledge graph'),
+  search: tx('search'),
+  network: tx('network'),
+  browser: tx('browser'),
+  database: tx('database'),
+  data: tx('data'),
+  math: tx('math'),
+  reasoning: tx('reasoning'),
+  inference: tx('inference'),
+  media: tx('media'),
+  audio: tx('audio'),
+  skill: tx('skills'),
+  channel: tx('channel primitives'),
+  communication: tx('channels'),
+  other: tx('other'),
 };
 
 export function ToolsPicker({
@@ -397,8 +415,8 @@ export function ToolsPicker({
   const hint = hovered
     ? hovered.configured
       ? hovered.description || hovered.name
-      : `Needs ${hovered.credential_keys.join(', ') || 'credentials'}`
-    : 'hover a tool for details';
+      : tx('Needs {0}', hovered.credential_keys.join(', ') || 'credentials')
+    : tx('hover a tool for details');
 
   return (
     <div>
@@ -408,7 +426,7 @@ export function ToolsPicker({
           className="block text-[13px] font-medium"
           style={{ color: 'var(--color-text-secondary)' }}
         >
-          Tools
+          {tx('Tools')}
         </span>
         <div className="flex items-center gap-2">
           <span
@@ -459,8 +477,7 @@ export function ToolsPicker({
         className="text-[10.5px] mb-2"
         style={{ color: 'var(--color-text-tertiary)' }}
       >
-        What the agent is allowed to call. An empty selection makes a
-        chat-only agent.
+        {tx('What the agent is allowed to call. An empty selection makes a chat-only agent.')}
       </p>
       {tools.length === 0 ? (
         <div
@@ -471,7 +488,7 @@ export function ToolsPicker({
             color: 'var(--color-text-tertiary)',
           }}
         >
-          Loading available tools…
+          {tx('Loading available tools…')}
         </div>
       ) : (
         <div
@@ -733,7 +750,7 @@ export function LaunchWizard({
   }
 
   async function handleLaunch() {
-    if (!wizard.name.trim()) { toast.error('Name is required'); return; }
+    if (!wizard.name.trim()) { toast.error(tx('Name is required')); return; }
     setLaunching(true);
     try {
       const { type: apiScheduleType, value: apiScheduleValue } = normalizeAgentSchedule(
@@ -763,23 +780,23 @@ export function LaunchWizard({
         template_id: wizard.templateId || undefined,
         config,
       });
-      toast.success(`Agent "${wizard.name}" created`);
+      toast.success(tx('Agent "{0}" created', wizard.name));
       onLaunched();
     } catch (err: any) {
-      toast.error(err.message || 'Failed to create agent');
+      toast.error(err.message || tx('Failed to create agent'));
     } finally {
       setLaunching(false);
     }
   }
 
   const formatScheduleLabel = (type: string, value: string) => {
-    if (type === 'manual') return 'Manual (run on demand)';
-    if (type === 'cron') return `Cron: ${value}`;
+    if (type === 'manual') return tx('Manual (run on demand)');
+    if (type === 'cron') return tx('Cron: {0}', value);
     if (type === 'interval') {
       const secs = parseInt(value, 10);
-      if (secs >= 3600) return `Every ${secs / 3600}h`;
-      if (secs >= 60) return `Every ${secs / 60}m`;
-      return `Every ${secs}s`;
+      if (secs >= 3600) return tx('Every {0}h', secs / 3600);
+      if (secs >= 60) return tx('Every {0}m', secs / 60);
+      return tx('Every {0}s', secs);
     }
     return type;
   };
@@ -790,7 +807,7 @@ export function LaunchWizard({
       <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: 'rgba(0,0,0,0.6)' }}>
         <div className="rounded-xl p-6 w-full max-w-lg" style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)' }}>
           <div className="flex justify-between items-center mb-4">
-            <h2 className="text-lg font-semibold" style={{ color: 'var(--color-text)' }}>New Agent — Choose Template</h2>
+            <h2 className="text-lg font-semibold" style={{ color: 'var(--color-text)' }}>{tx('New Agent — Choose Template')}</h2>
             <button onClick={onClose} className="p-1 rounded hover:bg-opacity-10" style={{ color: 'var(--color-text-tertiary)' }}><X size={18} /></button>
           </div>
           <div className="grid grid-cols-2 gap-3">
@@ -805,9 +822,9 @@ export function LaunchWizard({
               >
                 <div className="flex items-center gap-2 mb-1">
                   <span className="text-lg">{(tpl as any).icon || '🤖'}</span>
-                  <span className="font-semibold text-sm" style={{ color: 'var(--color-text)' }}>{tpl.name}</span>
+                  <span className="font-semibold text-sm" style={{ color: 'var(--color-text)' }}>{templateText(tpl).name}</span>
                 </div>
-                <div className="text-xs mt-1" style={{ color: 'var(--color-text-tertiary)', textAlign: 'left' }}>{tpl.description}</div>
+                <div className="text-xs mt-1" style={{ color: 'var(--color-text-tertiary)', textAlign: 'left' }}>{templateText(tpl).description}</div>
                 {(tpl as any).tools && (
                   <div className="flex flex-wrap gap-1 mt-2">
                     {((tpl as any).tools as string[]).slice(0, 4).map((t: string) => (
@@ -829,9 +846,9 @@ export function LaunchWizard({
             >
               <div className="flex items-center gap-2 mb-1">
                 <span className="text-lg">⚙️</span>
-                <span className="font-semibold text-sm" style={{ color: 'var(--color-text)' }}>Custom Agent</span>
+                <span className="font-semibold text-sm" style={{ color: 'var(--color-text)' }}>{tx('Custom Agent')}</span>
               </div>
-              <div className="text-xs mt-1" style={{ color: 'var(--color-text-tertiary)', textAlign: 'left' }}>Start from scratch. Pick your own tools, schedule, and behavior.</div>
+              <div className="text-xs mt-1" style={{ color: 'var(--color-text-tertiary)', textAlign: 'left' }}>{tx('Start from scratch. Pick your own tools, schedule, and behavior.')}</div>
             </button>
           </div>
         </div>
@@ -847,7 +864,7 @@ export function LaunchWizard({
           <div className="flex items-center gap-2">
             <button onClick={() => setWizard((w) => ({ ...w, step: 1 }))} className="p-1 rounded" style={{ color: 'var(--color-text-tertiary)' }}><ChevronLeft size={18} /></button>
             <h2 className="text-lg font-semibold" style={{ color: 'var(--color-text)' }}>
-              {wizard.templateData ? `New ${wizard.templateData.name}` : 'New Custom Agent'}
+              {wizard.templateData ? tx('New {0}', templateText(wizard.templateData).name) : tx('New Custom Agent')}
             </h2>
           </div>
           <button onClick={onClose} className="p-1 rounded" style={{ color: 'var(--color-text-tertiary)' }}><X size={18} /></button>
@@ -856,12 +873,12 @@ export function LaunchWizard({
         <div className="space-y-4">
           {/* Name */}
           <div>
-            <label htmlFor={`${fieldId}-name`} className="block text-sm font-medium mb-1" style={{ color: 'var(--color-text-secondary)' }}>Agent Name</label>
+            <label htmlFor={`${fieldId}-name`} className="block text-sm font-medium mb-1" style={{ color: 'var(--color-text-secondary)' }}>{tx('Agent Name')}</label>
             <input
               id={`${fieldId}-name`}
               value={wizard.name}
               onChange={(e) => setWizard((w) => ({ ...w, name: e.target.value }))}
-              placeholder="e.g. AI Research Tracker"
+              placeholder={tx('e.g. AI Research Tracker')}
               className="w-full px-3 py-2 rounded-lg text-sm bg-transparent"
               style={{ border: '1px solid var(--color-border)', color: 'var(--color-text)' }}
             />
@@ -869,19 +886,19 @@ export function LaunchWizard({
 
           {/* Instruction */}
           <div>
-            <label htmlFor={`${fieldId}-instruction`} className="block text-sm font-medium mb-1" style={{ color: 'var(--color-text-secondary)' }}>What should this agent do?</label>
+            <label htmlFor={`${fieldId}-instruction`} className="block text-sm font-medium mb-1" style={{ color: 'var(--color-text-secondary)' }}>{tx('What should this agent do?')}</label>
             <textarea
               id={`${fieldId}-instruction`}
               value={wizard.instruction}
               onChange={(e) => setWizard((w) => ({ ...w, instruction: e.target.value }))}
-              placeholder="e.g. Monitor the latest research papers on reasoning and chain-of-thought in LLMs"
+              placeholder={tx('e.g. Monitor the latest research papers on reasoning and chain-of-thought in LLMs')}
               rows={3}
               className="w-full px-3 py-2 rounded-lg text-sm bg-transparent resize-none"
               style={{ border: '1px solid var(--color-border)', color: 'var(--color-text)' }}
             />
             {wizard.instruction.includes('[') && (
               <p className="text-[10px] mt-1" style={{ color: 'var(--color-warning)' }}>
-                Replace the [bracketed text] with your own values
+                {tx('Replace the [bracketed text] with your own values')}
               </p>
             )}
           </div>
@@ -898,7 +915,7 @@ export function LaunchWizard({
           {/* Model + Schedule row */}
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor={`${fieldId}-model`} className="block text-sm font-medium mb-1" style={{ color: 'var(--color-text-secondary)' }}>Intelligence</label>
+              <label htmlFor={`${fieldId}-model`} className="block text-sm font-medium mb-1" style={{ color: 'var(--color-text-secondary)' }}>{tx('Intelligence')}</label>
               <select
                 id={`${fieldId}-model`}
                 value={wizard.model}
@@ -914,7 +931,7 @@ export function LaunchWizard({
               </select>
             </div>
             <div>
-              <label htmlFor={`${fieldId}-schedule`} className="block text-sm font-medium mb-1" style={{ color: 'var(--color-text-secondary)' }}>Schedule</label>
+              <label htmlFor={`${fieldId}-schedule`} className="block text-sm font-medium mb-1" style={{ color: 'var(--color-text-secondary)' }}>{tx('Schedule')}</label>
               <select
                 id={`${fieldId}-schedule`}
                 value={wizard.scheduleType}
@@ -922,11 +939,11 @@ export function LaunchWizard({
                 className="w-full px-3 py-2 rounded-lg text-sm"
                 style={{ background: 'var(--color-bg-secondary)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}
               >
-                <option value="manual">Manual (run on demand)</option>
-                <option value="daily">Daily</option>
-                <option value="weekly">Weekly</option>
-                <option value="hourly">Every N hours</option>
-                <option value="cron">Custom (cron expression)</option>
+                <option value="manual">{tx('Manual (run on demand)')}</option>
+                <option value="daily">{tx('Daily')}</option>
+                <option value="weekly">{tx('Weekly')}</option>
+                <option value="hourly">{tx('Every N hours')}</option>
+                <option value="cron">{tx('Custom (cron expression)')}</option>
               </select>
               {wizard.scheduleType === 'daily' && (
                 <select
@@ -936,7 +953,7 @@ export function LaunchWizard({
                   style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}
                 >
                   {Array.from({ length: 24 }, (_, i) => {
-                    const label = i === 0 ? '12 AM' : i < 12 ? `${i} AM` : i === 12 ? '12 PM' : `${i - 12} PM`;
+                    const label = hourLabel(i);
                     return <option key={i} value={String(i)}>{label}</option>;
                   })}
                 </select>
@@ -944,7 +961,7 @@ export function LaunchWizard({
               {wizard.scheduleType === 'weekly' && (
                 <div className="mt-1.5 space-y-1.5">
                   <div className="flex gap-1">
-                    {(['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] as const).map((day, idx) => {
+                    {([tx('Mon'),tx('Tue'),tx('Wed'),tx('Thu'),tx('Fri'),tx('Sat'),tx('Sun')] as const).map((day, idx) => {
                       const dayNum = String(idx + 1);
                       const cronParts = wizard.scheduleValue.match(/\*\s+\*\s+(.+)$/);
                       const selectedDays = cronParts ? cronParts[1].split(',') : [];
@@ -982,7 +999,7 @@ export function LaunchWizard({
                     style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}
                   >
                     {Array.from({ length: 24 }, (_, i) => {
-                      const label = i === 0 ? '12 AM' : i < 12 ? `${i} AM` : i === 12 ? '12 PM' : `${i - 12} PM`;
+                      const label = hourLabel(i);
                       return <option key={i} value={String(i)}>{label}</option>;
                     })}
                   </select>
@@ -990,7 +1007,7 @@ export function LaunchWizard({
               )}
               {wizard.scheduleType === 'hourly' && (
                 <div className="flex items-center gap-2 mt-1.5">
-                  <span className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>Every</span>
+                  <span className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>{tx('Every')}</span>
                   <input
                     type="number" min="1" max="24"
                     value={(() => { const secs = parseInt(wizard.scheduleValue || '0', 10); return secs > 0 ? Math.round(secs / 3600) : 1; })()}
@@ -1001,7 +1018,7 @@ export function LaunchWizard({
                     className="w-14 px-2 py-1 rounded text-xs text-center"
                     style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}
                   />
-                  <span className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>hours</span>
+                  <span className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>{tx('hours')}</span>
                 </div>
               )}
               {wizard.scheduleType === 'cron' && (
@@ -1020,7 +1037,7 @@ export function LaunchWizard({
           {wizard.selectedTools.length > 0 && (
             <div>
               <span id={`${fieldId}-tools`} className="block text-sm font-medium mb-1" style={{ color: 'var(--color-text-secondary)' }}>
-                Tools <span style={{ color: 'var(--color-text-tertiary)', fontWeight: 400 }}>(from template)</span>
+                {tx('Tools')} <span style={{ color: 'var(--color-text-tertiary)', fontWeight: 400 }}>{tx('(from template)')}</span>
               </span>
               <div role="group" aria-labelledby={`${fieldId}-tools`} className="flex flex-wrap gap-1.5">
                 {wizard.selectedTools.map((t) => (
@@ -1033,74 +1050,74 @@ export function LaunchWizard({
           {/* Advanced Settings */}
           <details className="rounded-lg" style={{ border: '1px solid var(--color-border)' }}>
             <summary className="px-3 py-2 cursor-pointer text-sm font-medium" style={{ color: 'var(--color-text-tertiary)' }}>
-              Advanced Settings <span className="text-xs font-normal">(optional)</span>
+              {tx('Advanced Settings')} <span className="text-xs font-normal">{tx('(optional)')}</span>
             </summary>
             <div className="px-3 pb-3 pt-1 space-y-3" style={{ borderTop: '1px solid var(--color-border)' }}>
               <div className="grid grid-cols-2 gap-3 text-sm">
                 <div>
-                  <label htmlFor={`${fieldId}-memory-extraction`} className="block text-xs mb-1" style={{ color: 'var(--color-text-tertiary)' }}>Memory Extraction<Tooltip text="How the agent remembers context between runs" /></label>
+                  <label htmlFor={`${fieldId}-memory-extraction`} className="block text-xs mb-1" style={{ color: 'var(--color-text-tertiary)' }}>{tx('Memory Extraction')}<Tooltip text={tx('How the agent remembers context between runs')} /></label>
                   <select id={`${fieldId}-memory-extraction`} value={wizard.memoryExtraction} onChange={(e) => setWizard((w) => ({ ...w, memoryExtraction: e.target.value }))}
                     className="w-full px-2 py-1 rounded text-xs" style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
-                    <option value="structured_json">Structured JSON</option>
-                    <option value="causality_graph">Causality Graph</option>
+                    <option value="structured_json">{tx('Structured JSON')}</option>
+                    <option value="causality_graph">{tx('Causality Graph')}</option>
                     <option value="scratchpad">Scratchpad</option>
-                    <option value="none">None</option>
+                    <option value="none">{tx('None')}</option>
                   </select>
                 </div>
                 <div>
-                  <label htmlFor={`${fieldId}-observation-compression`} className="block text-xs mb-1" style={{ color: 'var(--color-text-tertiary)' }}>Observation Compression<Tooltip text="How the agent summarizes long tool outputs" /></label>
+                  <label htmlFor={`${fieldId}-observation-compression`} className="block text-xs mb-1" style={{ color: 'var(--color-text-tertiary)' }}>{tx('Observation Compression')}<Tooltip text={tx('How the agent summarizes long tool outputs')} /></label>
                   <select id={`${fieldId}-observation-compression`} value={wizard.observationCompression} onChange={(e) => setWizard((w) => ({ ...w, observationCompression: e.target.value }))}
                     className="w-full px-2 py-1 rounded text-xs" style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
-                    <option value="summarize">Summarize</option>
-                    <option value="truncate">Truncate</option>
-                    <option value="none">None</option>
+                    <option value="summarize">{tx('Summarize')}</option>
+                    <option value="truncate">{tx('Truncate')}</option>
+                    <option value="none">{tx('None')}</option>
                   </select>
                 </div>
                 <div>
-                  <label htmlFor={`${fieldId}-retrieval-strategy`} className="block text-xs mb-1" style={{ color: 'var(--color-text-tertiary)' }}>Retrieval Strategy<Tooltip text="How the agent searches your knowledge base" /></label>
+                  <label htmlFor={`${fieldId}-retrieval-strategy`} className="block text-xs mb-1" style={{ color: 'var(--color-text-tertiary)' }}>{tx('Retrieval Strategy')}<Tooltip text={tx('How the agent searches your knowledge base')} /></label>
                   <select id={`${fieldId}-retrieval-strategy`} value={wizard.retrievalStrategy} onChange={(e) => setWizard((w) => ({ ...w, retrievalStrategy: e.target.value }))}
                     className="w-full px-2 py-1 rounded text-xs" style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
                     <option value="sqlite">BM25 (SQLite FTS5)</option>
-                    <option value="hybrid">Hybrid (BM25 + Semantic)</option>
+                    <option value="hybrid">{tx('Hybrid (BM25 + Semantic)')}</option>
                     <option value="colbert">ColBERTv2</option>
-                    <option value="none">None</option>
+                    <option value="none">{tx('None')}</option>
                   </select>
                 </div>
                 <div>
-                  <label htmlFor={`${fieldId}-task-decomposition`} className="block text-xs mb-1" style={{ color: 'var(--color-text-tertiary)' }}>Task Decomposition<Tooltip text="How the agent breaks complex tasks into steps" /></label>
+                  <label htmlFor={`${fieldId}-task-decomposition`} className="block text-xs mb-1" style={{ color: 'var(--color-text-tertiary)' }}>{tx('Task Decomposition')}<Tooltip text={tx('How the agent breaks complex tasks into steps')} /></label>
                   <select id={`${fieldId}-task-decomposition`} value={wizard.taskDecomposition} onChange={(e) => setWizard((w) => ({ ...w, taskDecomposition: e.target.value }))}
                     className="w-full px-2 py-1 rounded text-xs" style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
-                    <option value="hierarchical">Hierarchical</option>
-                    <option value="phased">Phased</option>
-                    <option value="monolithic">Monolithic</option>
+                    <option value="hierarchical">{tx('Hierarchical')}</option>
+                    <option value="phased">{tx('Phased')}</option>
+                    <option value="monolithic">{tx('Monolithic')}</option>
                   </select>
                 </div>
                 <div>
-                  <label htmlFor={`${fieldId}-max-turns`} className="block text-xs mb-1" style={{ color: 'var(--color-text-tertiary)' }}>Max Turns</label>
+                  <label htmlFor={`${fieldId}-max-turns`} className="block text-xs mb-1" style={{ color: 'var(--color-text-tertiary)' }}>{tx('Max Turns')}</label>
                   <input id={`${fieldId}-max-turns`} type="number" value={wizard.maxTurns} onChange={(e) => setWizard((w) => ({ ...w, maxTurns: parseInt(e.target.value, 10) || 25 }))}
                     className="w-full px-2 py-1 rounded text-xs" style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }} />
                 </div>
                 <div>
-                  <label htmlFor={`${fieldId}-temperature`} className="block text-xs mb-1" style={{ color: 'var(--color-text-tertiary)' }}>Temperature</label>
+                  <label htmlFor={`${fieldId}-temperature`} className="block text-xs mb-1" style={{ color: 'var(--color-text-tertiary)' }}>{tx('Temperature')}</label>
                   <input id={`${fieldId}-temperature`} type="number" step="0.1" min="0" max="2" value={wizard.temperature}
                     onChange={(e) => setWizard((w) => ({ ...w, temperature: parseFloat(e.target.value) || 0.3 }))}
                     className="w-full px-2 py-1 rounded text-xs" style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }} />
                 </div>
                 <div>
-                  <label htmlFor={`${fieldId}-budget`} className="block text-xs mb-1" style={{ color: 'var(--color-text-tertiary)' }}>Budget ($)</label>
+                  <label htmlFor={`${fieldId}-budget`} className="block text-xs mb-1" style={{ color: 'var(--color-text-tertiary)' }}>{tx('Budget ($)')}</label>
                   <input id={`${fieldId}-budget`} type="number" step="0.01" value={wizard.budget} onChange={(e) => setWizard((w) => ({ ...w, budget: e.target.value }))}
-                    placeholder="Unlimited"
+                    placeholder={tx('Unlimited')}
                     className="w-full px-2 py-1 rounded text-xs" style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }} />
                 </div>
                 <div>
-                  <label htmlFor={`${fieldId}-schedule-type`} className="block text-xs mb-1" style={{ color: 'var(--color-text-tertiary)' }}>Schedule Type</label>
+                  <label htmlFor={`${fieldId}-schedule-type`} className="block text-xs mb-1" style={{ color: 'var(--color-text-tertiary)' }}>{tx('Schedule Type')}</label>
                   <select id={`${fieldId}-schedule-type`} value={wizard.scheduleType} onChange={(e) => setWizard((w) => ({ ...w, scheduleType: e.target.value, scheduleValue: e.target.value === 'manual' ? '' : w.scheduleValue }))}
                     className="w-full px-2 py-1 rounded text-xs" style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
-                    <option value="manual">Manual</option>
-                    <option value="daily">Daily</option>
-                    <option value="weekly">Weekly</option>
-                    <option value="hourly">Every N hours</option>
-                    <option value="cron">Custom (cron)</option>
+                    <option value="manual">{tx('Manual')}</option>
+                    <option value="daily">{tx('Daily')}</option>
+                    <option value="weekly">{tx('Weekly')}</option>
+                    <option value="hourly">{tx('Every N hours')}</option>
+                    <option value="cron">{tx('Custom (cron)')}</option>
                   </select>
                 </div>
               </div>
@@ -1115,10 +1132,10 @@ export function LaunchWizard({
               className="flex-1 py-2.5 rounded-lg text-sm font-semibold"
               style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)', opacity: launching || !wizard.name.trim() ? 0.5 : 1 }}
             >
-              {launching ? 'Creating...' : 'Launch Agent'}
+              {launching ? tx('Creating...') : tx('Launch Agent')}
             </button>
             <button onClick={onClose} className="px-4 py-2.5 rounded-lg text-sm" style={{ border: '1px solid var(--color-border)', color: 'var(--color-text-secondary)' }}>
-              Cancel
+              {tx('Cancel')}
             </button>
           </div>
         </div>
@@ -1158,7 +1175,7 @@ function OverflowMenu({
         }}
         className="p-1 rounded cursor-pointer"
         style={{ color: 'var(--color-text-tertiary)' }}
-        title="More actions"
+        title={tx('More actions')}
       >
         <MoreHorizontal size={14} />
       </button>
@@ -1176,7 +1193,7 @@ function OverflowMenu({
             className="w-full text-left px-3 py-1.5 text-xs cursor-pointer flex items-center gap-2"
             style={{ color: 'var(--color-error)' }}
           >
-            <Trash2 size={12} /> Delete
+            <Trash2 size={12} /> {tx('Delete')}
           </button>
         </div>
       )}
@@ -1236,14 +1253,14 @@ function AgentCard({
       <div className="text-xs mb-2 flex items-center gap-3" style={{ color: 'var(--color-text-tertiary)' }}>
         <span>{formatAgentSchedule(agent)}</span>
         <span>·</span>
-        <span>Last run: {formatRelativeTime(agent.last_run_at)}</span>
+        <span>{tx('Last run:')} {formatRelativeTime(agent.last_run_at)}</span>
       </div>
 
       {/* Row 3: Stats */}
       <div className="flex items-center gap-4 mb-3 text-xs" style={{ color: 'var(--color-text-secondary)' }}>
         <span className="flex items-center gap-1">
           <Activity size={11} />
-          {agent.total_runs ?? 0} runs
+          {agent.total_runs ?? 0} {tx('runs')}
         </span>
         <span className="flex items-center gap-1">
           <DollarSign size={11} />
@@ -1255,7 +1272,7 @@ function AgentCard({
       {(agent.config?.max_cost as number) > 0 && (
         <div className="mb-3">
           <div className="flex justify-between text-xs mb-1" style={{ color: 'var(--color-text-tertiary)' }}>
-            <span>Budget</span>
+            <span>{tx('Budget')}</span>
             <span>
               {formatCost(agent.total_cost)} / ${(agent.config?.max_cost as number).toFixed(0)}
             </span>
@@ -1283,7 +1300,7 @@ function AgentCard({
           onClick={(e) => { e.stopPropagation(); onChat(agent.id); }}
           className="p-1.5 rounded cursor-pointer transition-colors"
           style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text-secondary)' }}
-          title="Chat with agent"
+          title={tx('Chat with agent')}
         >
           <MessageSquare size={13} />
         </button>
@@ -1291,7 +1308,7 @@ function AgentCard({
           onClick={(e) => { e.stopPropagation(); onEdit(agent.id); }}
           className="p-1.5 rounded cursor-pointer transition-colors"
           style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text-secondary)' }}
-          title="Edit agent"
+          title={tx('Edit agent')}
         >
           <Pencil size={13} />
         </button>
@@ -1299,16 +1316,16 @@ function AgentCard({
           onClick={() => onRun(agent.id)}
           className="flex items-center gap-1 px-2 py-1 rounded text-xs cursor-pointer transition-colors"
           style={{ background: 'var(--color-accent)' + '15', color: 'var(--color-accent)' }}
-          title="Run now"
+          title={tx('Run now')}
         >
-          <Zap size={11} /> Run Now
+          <Zap size={11} /> {tx('Run Now')}
         </button>
         {canPause && (
           <button
             onClick={() => onPause(agent.id)}
             className="p-1 rounded cursor-pointer"
             style={{ color: 'var(--color-text-secondary)' }}
-            title="Pause"
+            title={tx('Pause')}
           >
             <Pause size={13} />
           </button>
@@ -1318,7 +1335,7 @@ function AgentCard({
             onClick={() => onResume(agent.id)}
             className="p-1 rounded cursor-pointer"
             style={{ color: 'var(--color-success)' }}
-            title="Resume"
+            title={tx('Resume')}
           >
             <Play size={13} />
           </button>
@@ -1328,9 +1345,9 @@ function AgentCard({
             onClick={() => onRecover(agent.id)}
             className="flex items-center gap-1 px-2 py-1 rounded text-xs cursor-pointer"
             style={{ background: 'var(--color-error)20', color: 'var(--color-error)' }}
-            title="Recover agent"
+            title={tx('Recover agent')}
           >
-            <AlertTriangle size={11} /> Recover
+            <AlertTriangle size={11} /> {tx('Recover')}
           </button>
         )}
         <div className="ml-auto">
@@ -1365,14 +1382,14 @@ function AgentInstructionSection({ agent, onAgentUpdated }: { agent: ManagedAgen
       style={{ background: 'var(--color-bg-secondary)', border: '1px solid var(--color-border)' }}
     >
       <div className="flex items-center gap-2 mb-2">
-        <h3 className="text-sm font-semibold" style={{ color: 'var(--color-text)' }}>Instruction</h3>
+        <h3 className="text-sm font-semibold" style={{ color: 'var(--color-text)' }}>{tx('Instruction')}</h3>
         {!editing && (
           <button
             onClick={() => { setDraft(currentInstruction); setEditing(true); }}
             className="text-xs px-2 py-0.5 rounded cursor-pointer"
             style={{ color: 'var(--color-accent)', border: '1px solid var(--color-accent)', opacity: 0.8 }}
           >
-            Edit
+            {tx('Edit')}
           </button>
         )}
       </div>
@@ -1387,13 +1404,13 @@ function AgentInstructionSection({ agent, onAgentUpdated }: { agent: ManagedAgen
             style={{ border: '1px solid var(--color-border)', color: 'var(--color-text)' }}
           />
           <div className="flex gap-2">
-            <button onClick={save} className="text-xs px-3 py-1 rounded font-medium cursor-pointer" style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}>Save</button>
-            <button onClick={() => setEditing(false)} className="text-xs px-3 py-1 rounded cursor-pointer" style={{ color: 'var(--color-text-tertiary)', border: '1px solid var(--color-border)' }}>Cancel</button>
+            <button onClick={save} className="text-xs px-3 py-1 rounded font-medium cursor-pointer" style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}>{tx('Save')}</button>
+            <button onClick={() => setEditing(false)} className="text-xs px-3 py-1 rounded cursor-pointer" style={{ color: 'var(--color-text-tertiary)', border: '1px solid var(--color-border)' }}>{tx('Cancel')}</button>
           </div>
         </div>
       ) : (
         <p className="text-sm" style={{ color: currentInstruction ? 'var(--color-text)' : 'var(--color-text-tertiary)' }}>
-          {currentInstruction || '(No instruction set — click Edit to add one)'}
+          {currentInstruction || tx('(No instruction set — click Edit to add one)')}
         </p>
       )}
     </div>
@@ -1459,7 +1476,7 @@ function AgentConfigGrid({ agent, onAgentUpdated }: { agent: ManagedAgent; onAge
       const newConfig = { ...(agent.config || {}), model: newModel };
       await updateManagedAgent(agent.id, { config: newConfig });
       onAgentUpdated();
-      toast.success(`Model changed to ${newModel}`);
+      toast.success(tx('Model changed to {0}', newModel));
     } catch { /* ignore */ }
     setEditingModel(false);
     setChangingModel(false);
@@ -1472,9 +1489,9 @@ function AgentConfigGrid({ agent, onAgentUpdated }: { agent: ManagedAgent; onAge
       : 'var(--color-text-tertiary)';
 
   const rows: [string, React.ReactNode][] = [
-    ['Intelligence', editingModel ? (
+    [tx('Intelligence'), editingModel ? (
       changingModel ? (
-        <span className="text-sm" style={{ color: 'var(--color-text-tertiary)' }}>Switching model...</span>
+        <span className="text-sm" style={{ color: 'var(--color-text-tertiary)' }}>{tx('Switching model...')}</span>
       ) : (
         <select
           autoFocus
@@ -1488,7 +1505,7 @@ function AgentConfigGrid({ agent, onAgentUpdated }: { agent: ManagedAgent; onAge
             const installed = isModelInstalled(m);
             return (
               <option key={m} value={m} style={!installed ? { color: 'var(--color-text-tertiary)' } : undefined}>
-                {m}{!installed ? ' (not installed)' : ''}
+                {m}{!installed ? ' ' + tx('(not installed)') : ''}
               </option>
             );
           })}
@@ -1506,14 +1523,14 @@ function AgentConfigGrid({ agent, onAgentUpdated }: { agent: ManagedAgent; onAge
             flexShrink: 0,
           }}
           title={
-            modelAvailable === 'available' ? 'Model running'
-              : modelAvailable === 'unavailable' ? 'Model not available'
-                : 'Could not check model status'
+            modelAvailable === 'available' ? tx('Model running')
+              : modelAvailable === 'unavailable' ? tx('Model not available')
+                : tx('Could not check model status')
           }
         />
         <span style={{ color: 'var(--color-text)' }}>{currentModel}</span>
         {modelAvailable === 'unavailable' && (
-          <span className="text-xs" style={{ color: 'var(--color-error)' }}>Not available</span>
+          <span className="text-xs" style={{ color: 'var(--color-error)' }}>{tx('Not available')}</span>
         )}
         <button
           onClick={startEditingModel}
@@ -1524,15 +1541,15 @@ function AgentConfigGrid({ agent, onAgentUpdated }: { agent: ManagedAgent; onAge
             opacity: 0.8,
           }}
         >
-          Change
+          {tx('Change')}
         </button>
       </span>
     )],
-    ['Agent Type', <span key="at">{agent.agent_type}</span>],
-    ['Schedule', <span key="sc">{formatAgentSchedule(agent)}</span>],
-    ['Last Run', <span key="lr">{formatRelativeTime(agent.last_run_at)}</span>],
-    ['Budget', <span key="bg">{agent.budget ? formatCost(agent.budget) : 'Unlimited'}</span>],
-    ['Learning', <span key="le">{agent.learning_enabled ? 'Enabled' : 'Disabled'}</span>],
+    [tx('Agent Type'), <span key="at">{agent.agent_type}</span>],
+    [tx('Schedule'), <span key="sc">{formatAgentSchedule(agent)}</span>],
+    [tx('Last Run'), <span key="lr">{formatRelativeTime(agent.last_run_at)}</span>],
+    [tx('Budget'), <span key="bg">{agent.budget ? formatCost(agent.budget) : tx('Unlimited')}</span>],
+    [tx('Learning'), <span key="le">{agent.learning_enabled ? tx('Enabled') : tx('Disabled')}</span>],
   ];
 
   return (
@@ -1678,7 +1695,7 @@ function InteractTab({ agentId, agentStatus, onRunStateChange }: { agentId: stri
           setElapsedMs(0);
           setRunning(true);
           setErrorMsg('');
-          setLiveItems([{ kind: 'note', id: `start-${ev.timestamp}`, label: 'Run started' }]);
+          setLiveItems([{ kind: 'note', id: `start-${ev.timestamp}`, label: tx('Run started') }]);
           break;
         }
         case 'tool_call_start': {
@@ -1727,7 +1744,7 @@ function InteractTab({ agentId, agentStatus, onRunStateChange }: { agentId: stri
         case 'agent_tick_end':
         case 'agent_tick_error': {
           if (ev.type === 'agent_tick_error') {
-            setErrorMsg(String(data.error || 'The run failed.'));
+            setErrorMsg(String(data.error || tx('The run failed.')));
           }
           finishRun();
           break;
@@ -1776,7 +1793,7 @@ function InteractTab({ agentId, agentStatus, onRunStateChange }: { agentId: stri
     setQuestion(q);
     setErrorMsg('');
     setSending(true);
-    setLiveItems([{ kind: 'note', id: 'queued', label: 'Starting run…' }]);
+    setLiveItems([{ kind: 'note', id: 'queued', label: tx('Starting run…') }]);
     startRef.current = Date.now();
     setElapsedMs(0);
     try {
@@ -1786,7 +1803,7 @@ function InteractTab({ agentId, agentStatus, onRunStateChange }: { agentId: stri
       setRunning(true);
       onRunStateChange?.(); // flip the parent status badge to "running" now
     } catch {
-      setErrorMsg('Could not start the agent run.');
+      setErrorMsg(tx('Could not start the agent run.'));
       setLiveItems([]);
     } finally {
       setSending(false);
@@ -1806,7 +1823,7 @@ function InteractTab({ agentId, agentStatus, onRunStateChange }: { agentId: stri
           style={{ color: 'var(--color-text)' }}
         >
           <Activity size={14} style={{ color: 'var(--color-accent)' }} />
-          Activity trace
+          {tx('Activity trace')}
         </div>
         <div
           className="flex items-center gap-2 text-xs"
@@ -1818,13 +1835,13 @@ function InteractTab({ agentId, agentStatus, onRunStateChange }: { agentId: stri
                 className="inline-block w-2 h-2 rounded-full animate-pulse"
                 style={{ background: 'var(--color-accent)' }}
               />
-              Running{elapsedMs > 0 ? ` · ${(elapsedMs / 1000).toFixed(1)}s` : ''}
+              {tx('Running')}{elapsedMs > 0 ? ` · ${(elapsedMs / 1000).toFixed(1)}s` : ''}
             </>
           ) : (
             <>
               {agent?.last_run_at
-                ? `Last run ${new Date(agent.last_run_at * 1000).toLocaleString()}`
-                : 'Idle'}
+                ? tx('Last run {0}', new Date(agent.last_run_at * 1000).toLocaleString())
+                : tx('Idle')}
               {lastTrace && ` · ${lastTrace.outcome}`}
             </>
           )}
@@ -1843,7 +1860,7 @@ function InteractTab({ agentId, agentStatus, onRunStateChange }: { agentId: stri
       >
         {question && (
           <div className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
-            <span style={{ color: 'var(--color-text-secondary)' }}>Question:</span> {question}
+            <span style={{ color: 'var(--color-text-secondary)' }}>{tx('Question:')}</span> {question}
           </div>
         )}
 
@@ -1885,7 +1902,7 @@ function InteractTab({ agentId, agentStatus, onRunStateChange }: { agentId: stri
               style={{ color: 'var(--color-text-secondary)' }}
             >
               <Loader2 size={13} className="animate-spin" style={{ color: 'var(--color-accent)' }} />
-              {activity || 'Agent is working…'}
+              {activity || tx('Agent is working…')}
             </div>
           </>
         ) : (
@@ -1908,7 +1925,7 @@ function InteractTab({ agentId, agentStatus, onRunStateChange }: { agentId: stri
                 }}
               >
                 <div className="text-xs mb-1" style={{ color: 'var(--color-text-tertiary)' }}>
-                  Result
+                  {tx('Result')}
                 </div>
                 <div className="prose prose-sm prose-invert max-w-none">
                   <ReactMarkdown remarkPlugins={[remarkGfm]}>{findings}</ReactMarkdown>
@@ -1920,7 +1937,7 @@ function InteractTab({ agentId, agentStatus, onRunStateChange }: { agentId: stri
                   className="text-sm text-center py-8"
                   style={{ color: 'var(--color-text-tertiary)' }}
                 >
-                  No runs yet. Ask a question below to run the agent.
+                  {tx('No runs yet. Ask a question below to run the agent.')}
                 </div>
               )
             )}
@@ -1940,7 +1957,7 @@ function InteractTab({ agentId, agentStatus, onRunStateChange }: { agentId: stri
               handleAsk();
             }
           }}
-          placeholder={isBusy ? 'Agent is running…' : "Ask a follow-up about this agent's work…"}
+          placeholder={isBusy ? tx('Agent is running…') : tx('Ask a follow-up about this agent\'s work…')}
           disabled={isBusy}
           className="w-full px-3 py-2 rounded-lg text-sm bg-transparent outline-none resize-none"
           style={{
@@ -1952,7 +1969,7 @@ function InteractTab({ agentId, agentStatus, onRunStateChange }: { agentId: stri
         />
         <div className="flex items-center justify-between mt-2">
           <span className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
-            Sends your question as an ad-hoc run — results appear in the trace above.
+            {tx('Sends your question as an ad-hoc run — results appear in the trace above.')}
           </span>
           <button
             onClick={handleAsk}
@@ -1965,7 +1982,7 @@ function InteractTab({ agentId, agentStatus, onRunStateChange }: { agentId: stri
             }}
           >
             {isBusy ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
-            {isBusy ? 'Running' : 'Ask'}
+            {isBusy ? tx('Running') : tx('Ask')}
           </button>
         </div>
       </div>
@@ -2051,7 +2068,7 @@ function ChannelsTab({ agentId }: { agentId: string }) {
         color: 'var(--color-text-secondary)',
         fontSize: 12, marginBottom: 12,
       }}>
-        Data sources your agent can search across
+        {tx('Data sources your agent can search across')}
       </div>
 
       {/* Connected sources grid */}
@@ -2088,7 +2105,7 @@ function ChannelsTab({ agentId }: { agentId: string }) {
                   <div style={{ fontSize: 12, color: c.chunks > 0 ? 'var(--color-success)' : 'var(--color-warning)' }}>
                     {c.chunks > 0
                       ? `${c.chunks.toLocaleString()} ${unit}`
-                      : 'Connected — no data synced yet'}
+                      : tx('Connected — no data synced yet')}
                   </div>
                 </div>
                 <button
@@ -2101,7 +2118,7 @@ function ChannelsTab({ agentId }: { agentId: string }) {
                     borderRadius: 4, cursor: 'pointer',
                   }}
                 >
-                  {isReconnecting ? 'Cancel' : 'Reconnect'}
+                  {isReconnecting ? tx('Cancel') : tx('Reconnect')}
                 </button>
               </div>
               {isReconnecting && meta?.steps && (
@@ -2113,7 +2130,7 @@ function ChannelsTab({ agentId }: { agentId: string }) {
                     fontSize: 12, color: 'var(--color-warning)',
                     marginBottom: 8,
                   }}>
-                    Re-enter credentials to reconnect this source.
+                    {tx('Re-enter credentials to reconnect this source.')}
                   </div>
                   {meta.steps.map((step, i) => (
                     <div
@@ -2129,7 +2146,7 @@ function ChannelsTab({ agentId }: { agentId: string }) {
                         color: 'var(--color-accent-purple)', fontSize: 10,
                         fontWeight: 600, marginBottom: 3,
                       }}>
-                        STEP {i + 1}
+                        {tx('STEP')} {i + 1}
                       </div>
                       <div style={{ fontSize: 12, marginBottom: step.url ? 4 : 0 }}>
                         {step.label}
@@ -2144,7 +2161,7 @@ function ChannelsTab({ agentId }: { agentId: string }) {
                             textDecoration: 'underline',
                           }}
                         >
-                          {step.urlLabel || 'Open'} →
+                          {step.urlLabel || tx('Open')} →
                         </a>
                       )}
                     </div>
@@ -2204,13 +2221,13 @@ function ChannelsTab({ agentId }: { agentId: string }) {
                     </div>
                     <div style={{ fontSize: 12,
                       color: 'var(--color-text-secondary)' }}>
-                      Not connected
+                      {tx('Not connected')}
                     </div>
                   </div>
                   <span style={{
                     color: 'var(--color-accent-purple)', fontSize: 11, fontWeight: 500,
                   }}>
-                    {isExpanded ? '\u2715 Close' : '+ Add'}
+                    {isExpanded ? tx('✕ Close') : tx('+ Add')}
                   </span>
                 </div>
 
@@ -2234,7 +2251,7 @@ function ChannelsTab({ agentId }: { agentId: string }) {
                           color: 'var(--color-accent-purple)', fontSize: 10,
                           fontWeight: 600, marginBottom: 3,
                         }}>
-                          STEP {i + 1}
+                          {tx('STEP')} {i + 1}
                         </div>
                         <div style={{
                           fontSize: 12, marginBottom: step.url ? 4 : 0,
@@ -2251,7 +2268,7 @@ function ChannelsTab({ agentId }: { agentId: string }) {
                               textDecoration: 'underline',
                             }}
                           >
-                            {step.urlLabel || 'Open'} {'\u2192'}
+                            {step.urlLabel || tx('Open')} {'\u2192'}
                           </a>
                         )}
                       </div>
@@ -2269,7 +2286,7 @@ function ChannelsTab({ agentId }: { agentId: string }) {
                       fontSize: 10, color: 'var(--color-text-secondary)',
                       textAlign: 'center', marginTop: 8,
                     }}>
-                      {'\uD83D\uDD12'} Read-only access {'\u00B7'} No data leaves your device
+                      {'\uD83D\uDD12'} {tx('Read-only access')} {'\u00B7'} {tx('No data leaves your device')}
                     </div>
                   </div>
                 )}
@@ -2343,7 +2360,7 @@ function InlineConnectForm({
           borderRadius: 6, fontSize: 12, cursor: 'pointer',
         }}
       >
-        {loading ? 'Connecting...' : 'Connect'}
+        {loading ? tx('Connecting...') : tx('Connect')}
       </button>
     </div>
   );
@@ -2379,23 +2396,23 @@ const MESSAGING_CHANNELS: MessagingChannelConfig[] = [
     type: 'slack',
     name: 'Slack',
     icon: '#',
-    description: 'DM your agent in any Slack workspace',
+    description: tx('DM your agent in any Slack workspace'),
     setupSteps: [
-      '1. Go to api.slack.com/apps → click "Create New App" → choose "From an app manifest"',
-      '2. Select your workspace. When asked for the manifest format, choose JSON. Then paste the manifest below (click "Copy" to copy it):',
+      tx('1. Go to api.slack.com/apps → click "Create New App" → choose "From an app manifest"'),
+      tx('2. Select your workspace. When asked for the manifest format, choose JSON. Then paste the manifest below (click "Copy" to copy it):'),
       'COPYABLE:{"display_information":{"name":"OpenJarvis"},"features":{"app_home":{"home_tab_enabled":true,"messages_tab_enabled":true,"messages_tab_read_only_enabled":false},"bot_user":{"display_name":"OpenJarvis","always_online":true}},"oauth_config":{"scopes":{"bot":["chat:write","im:write","im:read","im:history","mpim:read","mpim:history","users:read","channels:read","channels:history","channels:join","groups:read","groups:history","app_mentions:read"]}},"settings":{"event_subscriptions":{"bot_events":["message.im"]},"socket_mode_enabled":true}}',
-      '3. Click "Next" → review the summary → click "Create". Then go to "Install App" in the left sidebar → click "Install to Workspace" → click "Allow"',
-      '4. In the left sidebar, click "OAuth & Permissions". Copy the "Bot User OAuth Token" (starts with xoxb-...)',
-      '5. In the left sidebar, click "Basic Information" → scroll to "App-Level Tokens" → click "Generate Token and Scopes" → name it "socket" → click "Add Scope" → select "connections:write" → click "Generate" → copy the token (starts with xapp-...)',
-      '6. (Optional) Still in "Basic Information", scroll to "Display Information" → upload the OpenJarvis icon as the app icon',
-      '7. Paste both tokens below and click Connect',
+      tx('3. Click "Next" → review the summary → click "Create". Then go to "Install App" in the left sidebar → click "Install to Workspace" → click "Allow"'),
+      tx('4. In the left sidebar, click "OAuth & Permissions". Copy the "Bot User OAuth Token" (starts with xoxb-...)'),
+      tx('5. In the left sidebar, click "Basic Information" → scroll to "App-Level Tokens" → click "Generate Token and Scopes" → name it "socket" → click "Add Scope" → select "connections:write" → click "Generate" → copy the token (starts with xapp-...)'),
+      tx('6. (Optional) Still in "Basic Information", scroll to "Display Information" → upload the OpenJarvis icon as the app icon'),
+      tx('7. Paste both tokens below and click Connect'),
     ],
     fields: [
-      { key: 'bot_token', label: 'Bot Token', placeholder: 'xoxb-...', type: 'password', required: true },
-      { key: 'app_token', label: 'App Token', placeholder: 'xapp-...', type: 'password', required: true },
+      { key: 'bot_token', label: tx('Bot Token'), placeholder: 'xoxb-...', type: 'password', required: true },
+      { key: 'app_token', label: tx('App Token'), placeholder: 'xapp-...', type: 'password', required: true },
     ],
-    activeLabel: () => 'Connected to Slack',
-    howToUse: () => 'Open Slack and DM @OpenJarvis to talk to your agent.',
+    activeLabel: () => tx('Connected to Slack'),
+    howToUse: () => tx('Open Slack and DM @OpenJarvis to talk to your agent.'),
   },
 ];
 
@@ -2430,7 +2447,7 @@ function SendBlueWebhookStep({
         borderRadius: 6, padding: 12, marginBottom: 12, textAlign: 'center',
       }}>
         <div style={{ fontSize: 11, color: 'var(--color-success)', fontWeight: 600, marginBottom: 4 }}>
-          {'\u2713'} Your agent is now reachable via iMessage / SMS
+          {'\u2713'} {tx('Your agent is now reachable via iMessage / SMS')}
         </div>
         <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--color-success)' }}>{selectedNumber}</div>
       </div>
@@ -2439,7 +2456,7 @@ function SendBlueWebhookStep({
       <div style={{ marginTop: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
           <span style={{ background: 'var(--color-accent-purple)', color: 'var(--color-on-accent)', borderRadius: '50%', width: 20, height: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, flexShrink: 0 }}>4</span>
-          <span style={{ fontSize: 12, fontWeight: 600 }}>Set up webhook to receive texts</span>
+          <span style={{ fontSize: 12, fontWeight: 600 }}>{tx('Set up webhook to receive texts')}</span>
         </div>
         <div style={{
           fontSize: 11, lineHeight: 1.6,
@@ -2449,9 +2466,9 @@ function SendBlueWebhookStep({
           borderRadius: 6,
           borderLeft: '3px solid var(--color-accent, var(--color-accent-purple))',
         }}>
-          <div><strong>1.</strong> Open a terminal and run: <code style={{ color: 'var(--color-accent)', background: 'var(--color-bg)', padding: '1px 4px', borderRadius: 3 }}>ngrok http 8000</code></div>
-          <div style={{ marginTop: 4 }}><strong>2.</strong> Copy the <code style={{ color: 'var(--color-accent)', background: 'var(--color-bg)', padding: '1px 4px', borderRadius: 3 }}>https://</code> forwarding URL</div>
-          <div style={{ marginTop: 4 }}><strong>3.</strong> Paste it below and click "Register Webhook"</div>
+          <div><strong>1.</strong> {tx('Open a terminal and run:')} <code style={{ color: 'var(--color-accent)', background: 'var(--color-bg)', padding: '1px 4px', borderRadius: 3 }}>ngrok http 8000</code></div>
+          <div style={{ marginTop: 4 }}><strong>2.</strong> {tx('Copy the')} <code style={{ color: 'var(--color-accent)', background: 'var(--color-bg)', padding: '1px 4px', borderRadius: 3 }}>https://</code> {tx('forwarding URL')}</div>
+          <div style={{ marginTop: 4 }}><strong>3.</strong> {tx('Paste it below and click "Register Webhook"')}</div>
         </div>
         <div style={{ display: 'flex', gap: 6 }}>
           <input
@@ -2475,24 +2492,24 @@ function SendBlueWebhookStep({
               opacity: !webhookUrl.trim() || webhookStatus === 'registering' ? 0.5 : 1,
             }}
           >
-            {webhookStatus === 'registering' ? 'Registering...'
-              : webhookStatus === 'done' ? 'Registered!'
-              : webhookStatus === 'error' ? 'Retry'
-              : 'Register Webhook'}
+            {webhookStatus === 'registering' ? tx('Registering...')
+              : webhookStatus === 'done' ? tx('Registered!')
+              : webhookStatus === 'error' ? tx('Retry')
+              : tx('Register Webhook')}
           </button>
         </div>
         {webhookStatus === 'done' && (
           <div style={{ fontSize: 11, color: 'var(--color-success)', marginTop: 6 }}>
-            Webhook registered! Incoming texts will be forwarded to your agent.
+            {tx('Webhook registered! Incoming texts will be forwarded to your agent.')}
           </div>
         )}
         {webhookStatus === 'error' && (
           <div style={{ fontSize: 11, color: 'var(--color-error)', marginTop: 6 }}>
-            Failed to register. Check your ngrok URL and try again.
+            {tx('Failed to register. Check your ngrok URL and try again.')}
           </div>
         )}
         <div style={{ fontSize: 10, color: 'var(--color-text-tertiary)', marginTop: 8 }}>
-          Don't have ngrok? <a href="https://ngrok.com/download" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--color-accent)', textDecoration: 'underline' }}>Download it free</a>
+          {tx('Don\'t have ngrok?')} <a href="https://ngrok.com/download" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--color-accent)', textDecoration: 'underline' }}>{tx('Download it free')}</a>
         </div>
       </div>
     </div>
@@ -2589,7 +2606,7 @@ function SendBlueWizard({
         setSelectedNumber('');
         setStep('verified');
       } else {
-        setError('Invalid credentials. Check your API key and secret.');
+        setError(tx('Invalid credentials. Check your API key and secret.'));
         setStep('creds');
       }
     } catch (e) {
@@ -2649,7 +2666,7 @@ function SendBlueWizard({
           <div style={{ flex: 1 }}>
             <div style={{ fontWeight: 600, fontSize: 13 }}>iMessage / SMS</div>
             <div style={{ fontSize: 11, color: healthy ? 'var(--color-success)' : 'var(--color-warning)' }}>
-              {healthy ? `Active on ${activeNumber}` : `Disconnected — ${activeNumber}`}
+              {healthy ? tx('Active on {0}', activeNumber) : tx('Disconnected — {0}', activeNumber)}
             </div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -2659,16 +2676,16 @@ function SendBlueWizard({
                 disabled={reconnecting}
                 style={{ ...btnPrimary, fontSize: 10, padding: '3px 10px' }}
               >
-                {reconnecting ? '...' : 'Reconnect'}
+                {reconnecting ? '...' : tx('Reconnect')}
               </button>
             )}
             <span style={{
               background: healthy ? 'color-mix(in srgb, var(--color-success) 22%, transparent)' : 'color-mix(in srgb, var(--color-warning) 18%, var(--color-bg))',
               color: healthy ? 'var(--color-success)' : 'var(--color-warning)',
               padding: '2px 8px', borderRadius: 10, fontSize: 10, fontWeight: 600,
-            }}>{healthy ? 'Active' : 'Disconnected'}</span>
+            }}>{healthy ? tx('Active') : tx('Disconnected')}</span>
             <button onClick={() => setExpanded(true)} style={btnSecondary}>
-              Details
+              {tx('Details')}
             </button>
           </div>
         </div>
@@ -2684,27 +2701,26 @@ function SendBlueWizard({
           <span style={{ fontSize: 18, marginRight: 10 }}>{'\uD83D\uDCAC'}</span>
           <div style={{ flex: 1 }}>
             <div style={{ fontWeight: 600, fontSize: 13 }}>iMessage / SMS</div>
-            <div style={{ fontSize: 11, color: 'var(--color-success)' }}>Active on {activeNumber}</div>
+            <div style={{ fontSize: 11, color: 'var(--color-success)' }}>{tx('Active on')} {activeNumber}</div>
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
-            <button onClick={() => setExpanded(false)} style={btnSecondary}>Collapse</button>
-            <button onClick={() => onRemove(binding!.id)} style={{ ...btnSecondary, color: 'var(--color-error)' }}>Remove</button>
+            <button onClick={() => setExpanded(false)} style={btnSecondary}>{tx('Collapse')}</button>
+            <button onClick={() => onRemove(binding!.id)} style={{ ...btnSecondary, color: 'var(--color-error)' }}>{tx('Remove')}</button>
           </div>
         </div>
         <div style={{ borderTop: '1px solid var(--color-border)', padding: 14, background: 'var(--color-bg)' }}>
           <div style={{ fontSize: 12, marginBottom: 10, lineHeight: 1.6 }}>
-            {'\u2192'} Text <strong>{activeNumber}</strong> from any phone to talk to your agent.
-            Responses arrive as iMessage (blue bubbles) when possible, SMS otherwise.
+            {'\u2192'} {tx('Text')} <strong>{activeNumber}</strong> {tx('from any phone to talk to your agent. Responses arrive as iMessage (blue bubbles) when possible, SMS otherwise.')}
           </div>
 
           <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginBottom: 8, fontWeight: 600 }}>
-            Send a test message
+            {tx('Send a test message')}
           </div>
           <div style={{ display: 'flex', gap: 6 }}>
             <input
               value={testNumber}
               onChange={(e) => { setTestNumber(e.target.value); setTestSent(false); }}
-              placeholder="Your phone number (+1...)"
+              placeholder={tx('Your phone number (+1...)')}
               style={{ ...inputStyle, flex: 1 }}
             />
             <button
@@ -2712,7 +2728,7 @@ function SendBlueWizard({
               disabled={!testNumber.trim() || testSent}
               style={{ ...btnPrimary, opacity: !testNumber.trim() ? 0.5 : 1 }}
             >
-              {testSent ? 'Sent!' : 'Send Test'}
+              {testSent ? tx('Sent!') : tx('Send Test')}
             </button>
           </div>
           {error && <div style={{ color: 'var(--color-error)', fontSize: 11, marginTop: 6 }}>{error}</div>}
@@ -2733,14 +2749,14 @@ function SendBlueWizard({
         <div style={{ flex: 1 }}>
           <div style={{ fontWeight: 600, fontSize: 13 }}>iMessage / SMS</div>
           <div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
-            Your agent gets its own phone number — text it via iMessage or SMS
+            {tx('Your agent gets its own phone number — text it via iMessage or SMS')}
           </div>
         </div>
         <button
           onClick={(e) => { e.stopPropagation(); setStep(step === 'idle' ? 'creds' : 'idle'); }}
           style={{ fontSize: 10, padding: '3px 12px', background: 'var(--color-accent-purple)', color: 'var(--color-on-accent)', border: 'none', borderRadius: 5, cursor: 'pointer', fontWeight: 600 }}
         >
-          {step === 'idle' ? 'Set Up' : 'Cancel'}
+          {step === 'idle' ? tx('Set Up') : tx('Cancel')}
         </button>
       </div>
 
@@ -2749,38 +2765,38 @@ function SendBlueWizard({
         <div style={{ borderTop: '1px solid var(--color-border)', padding: 14, background: 'var(--color-bg)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
             <span style={{ background: 'var(--color-accent-purple)', color: 'var(--color-on-accent)', borderRadius: '50%', width: 20, height: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, flexShrink: 0 }}>1</span>
-            <span style={{ fontSize: 12, fontWeight: 600 }}>Create a SendBlue account</span>
+            <span style={{ fontSize: 12, fontWeight: 600 }}>{tx('Create a SendBlue account')}</span>
           </div>
           <button
             onClick={() => window.open('https://dashboard.sendblue.com/company-signup', '_blank')}
             style={{ ...btnPrimary, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 6 }}
           >
-            Open SendBlue signup {'\u2192'}
+            {tx('Open SendBlue signup')} {'\u2192'}
           </button>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
             <span style={{ background: 'var(--color-accent-purple)', color: 'var(--color-on-accent)', borderRadius: '50%', width: 20, height: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, flexShrink: 0 }}>2</span>
-            <span style={{ fontSize: 12, fontWeight: 600 }}>Paste your API credentials</span>
+            <span style={{ fontSize: 12, fontWeight: 600 }}>{tx('Paste your API credentials')}</span>
           </div>
           <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginBottom: 8 }}>
-            Go to your{' '}
+            {tx('Go to your')}{' '}
             <a href="https://dashboard.sendblue.co/api-credentials" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--color-accent)', textDecoration: 'underline' }}>
-              SendBlue API Credentials page
+              {tx('SendBlue API Credentials page')}
             </a>{' '}
-            and copy the API Key and API Secret.
+            {tx('and copy the API Key and API Secret.')}
           </div>
 
           <div style={{ marginBottom: 8 }}>
             <label htmlFor={`${fieldId}-api-key`} style={{ display: 'block', fontSize: 11, color: 'var(--color-text-secondary)', marginBottom: 3, fontWeight: 500 }}>
-              API Key ID *
+              {tx('API Key ID *')}
             </label>
-            <input id={`${fieldId}-api-key`} value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="Your API key ID" style={inputStyle} />
+            <input id={`${fieldId}-api-key`} value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder={tx('Your API key ID')} style={inputStyle} />
           </div>
           <div style={{ marginBottom: 12 }}>
             <label htmlFor={`${fieldId}-api-secret`} style={{ display: 'block', fontSize: 11, color: 'var(--color-text-secondary)', marginBottom: 3, fontWeight: 500 }}>
-              API Secret Key *
+              {tx('API Secret Key *')}
             </label>
-            <input id={`${fieldId}-api-secret`} value={apiSecret} onChange={(e) => setApiSecret(e.target.value)} placeholder="Your API secret key" type="password" style={inputStyle} />
+            <input id={`${fieldId}-api-secret`} value={apiSecret} onChange={(e) => setApiSecret(e.target.value)} placeholder={tx('Your API secret key')} type="password" style={inputStyle} />
           </div>
 
           {error && <div style={{ color: 'var(--color-error)', fontSize: 11, marginBottom: 8 }}>{error}</div>}
@@ -2790,7 +2806,7 @@ function SendBlueWizard({
             disabled={!apiKey.trim() || !apiSecret.trim() || step === 'verifying'}
             style={{ ...btnPrimary, opacity: !apiKey.trim() || !apiSecret.trim() ? 0.5 : 1 }}
           >
-            {step === 'verifying' ? 'Verifying...' : 'Verify & Find Number'}
+            {step === 'verifying' ? tx('Verifying...') : tx('Verify & Find Number')}
           </button>
         </div>
       )}
@@ -2800,18 +2816,18 @@ function SendBlueWizard({
         <div style={{ borderTop: '1px solid var(--color-border)', padding: 14, background: 'var(--color-bg)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
             <span style={{ background: 'var(--color-success)', color: 'var(--color-on-accent)', borderRadius: '50%', width: 20, height: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, flexShrink: 0 }}>{'\u2713'}</span>
-            <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-success)' }}>Credentials verified</span>
+            <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-success)' }}>{tx('Credentials verified')}</span>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
             <span style={{ background: 'var(--color-accent-purple)', color: 'var(--color-on-accent)', borderRadius: '50%', width: 20, height: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, flexShrink: 0 }}>3</span>
-            <span style={{ fontSize: 12, fontWeight: 600 }}>Your agent's phone number</span>
+            <span style={{ fontSize: 12, fontWeight: 600 }}>{tx('Your agent\'s phone number')}</span>
           </div>
 
           {numbers.length > 1 ? (
             <div style={{ marginBottom: 12 }}>
               <label htmlFor={`${fieldId}-number`} style={{ display: 'block', fontSize: 11, color: 'var(--color-text-secondary)', marginBottom: 3, fontWeight: 500 }}>
-                Select a number for your agent
+                {tx('Select a number for your agent')}
               </label>
               <select
                 id={`${fieldId}-number`}
@@ -2831,7 +2847,7 @@ function SendBlueWizard({
               <span style={{ fontSize: 20 }}>{'\uD83D\uDCF1'}</span>
               <div>
                 <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--color-success)' }}>{selectedNumber}</div>
-                <div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>This will be your agent's phone number</div>
+                <div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{tx('This will be your agent\'s phone number')}</div>
               </div>
             </div>
           ) : (
@@ -2842,11 +2858,10 @@ function SendBlueWizard({
                 padding: '8px 10px', background: 'var(--color-bg-secondary)',
                 borderRadius: 6, borderLeft: '3px solid var(--color-accent-purple)',
               }}>
-                Copy the phone number shown under <strong>"Send from"</strong> in your SendBlue dashboard
-                and paste it below. On the free tier this is a shared number.
+                {tx('Copy the phone number shown under')} <strong>{tx('"Send from"')}</strong> {tx('in your SendBlue dashboard and paste it below. On the free tier this is a shared number.')}
               </div>
               <label htmlFor={`${fieldId}-number`} style={{ display: 'block', fontSize: 11, color: 'var(--color-text-secondary)', marginBottom: 3, fontWeight: 500 }}>
-                SendBlue phone number *
+                {tx('SendBlue phone number *')}
               </label>
               <input
                 id={`${fieldId}-number`}
@@ -2865,7 +2880,7 @@ function SendBlueWizard({
             disabled={step === 'connecting' || !selectedNumber.trim()}
             style={{ ...btnPrimary, opacity: !selectedNumber.trim() ? 0.5 : 1 }}
           >
-            {step === 'connecting' ? 'Connecting...' : 'Activate Phone Number'}
+            {step === 'connecting' ? tx('Connecting...') : tx('Activate Phone Number')}
           </button>
         </div>
       )}
@@ -2941,7 +2956,7 @@ function MessagingTab({ agentId }: { agentId: string }) {
         color: 'var(--color-text-secondary)',
         fontSize: 12, marginBottom: 14,
       }}>
-        Connect a messaging channel so you can talk to your agent from your phone or other devices.
+        {tx('Connect a messaging channel so you can talk to your agent from your phone or other devices.')}
       </div>
 
       {/* SendBlue wizard — primary option */}
@@ -2958,7 +2973,7 @@ function MessagingTab({ agentId }: { agentId: string }) {
         textTransform: 'uppercase', letterSpacing: 1,
         margin: '14px 0 8px', fontWeight: 600,
       }}>
-        Other messaging channels
+        {tx('Other messaging channels')}
       </div>
 
       {MESSAGING_CHANNELS.map((ch) => {
@@ -3004,7 +3019,7 @@ function MessagingTab({ agentId }: { agentId: string }) {
                     background: 'color-mix(in srgb, var(--color-success) 22%, transparent)', color: 'var(--color-success)',
                     padding: '2px 8px', borderRadius: 10,
                     fontSize: 10, fontWeight: 600,
-                  }}>Active</span>
+                  }}>{tx('Active')}</span>
                   <button
                     onClick={() => handleRemove(binding.id)}
                     style={{
@@ -3014,7 +3029,7 @@ function MessagingTab({ agentId }: { agentId: string }) {
                       border: '1px solid var(--color-border)',
                       borderRadius: 4, cursor: 'pointer',
                     }}
-                  >Remove</button>
+                  >{tx('Remove')}</button>
                 </div>
               ) : (
                 <button
@@ -3029,7 +3044,7 @@ function MessagingTab({ agentId }: { agentId: string }) {
                     cursor: 'pointer', fontWeight: 600,
                   }}
                 >
-                  {isSetup ? 'Cancel' : 'Set Up'}
+                  {isSetup ? tx('Cancel') : tx('Set Up')}
                 </button>
               )}
             </div>
@@ -3092,7 +3107,7 @@ function MessagingTab({ agentId }: { agentId: string }) {
                                 border: 'none', borderRadius: 3,
                                 cursor: 'pointer', fontWeight: 600,
                               }}
-                            >Copy</button>
+                            >{tx('Copy')}</button>
                           </div>
                         </div>
                       );
@@ -3139,7 +3154,7 @@ function MessagingTab({ agentId }: { agentId: string }) {
                     marginTop: 4,
                   }}
                 >
-                  {loading ? 'Connecting...' : 'Connect'}
+                  {loading ? tx('Connecting...') : tx('Connect')}
                 </button>
               </div>
             )}
@@ -3179,7 +3194,7 @@ function LearningTab({ agentId, learningEnabled }: { agentId: string; learningEn
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <span className="text-sm font-medium" style={{ color: 'var(--color-text)' }}>Learning</span>
+          <span className="text-sm font-medium" style={{ color: 'var(--color-text)' }}>{tx('Learning')}</span>
           <span
             className="text-xs px-2 py-0.5 rounded-full"
             style={{
@@ -3187,7 +3202,7 @@ function LearningTab({ agentId, learningEnabled }: { agentId: string; learningEn
               color: learningEnabled ? 'var(--color-success)' : 'var(--color-text-tertiary)',
             }}
           >
-            {learningEnabled ? 'Enabled' : 'Disabled'}
+            {learningEnabled ? tx('Enabled') : tx('Disabled')}
           </span>
         </div>
         <button
@@ -3201,12 +3216,12 @@ function LearningTab({ agentId, learningEnabled }: { agentId: string; learningEn
           }}
         >
           <RefreshCw size={12} className={triggering ? 'animate-spin' : ''} />
-          Run Learning
+          {tx('Run Learning')}
         </button>
       </div>
       {logs.length === 0 ? (
         <div className="text-sm text-center py-8" style={{ color: 'var(--color-text-tertiary)' }}>
-          No learning events yet. Run the agent or trigger learning manually.
+          {tx('No learning events yet. Run the agent or trigger learning manually.')}
         </div>
       ) : (
         <div className="space-y-2">
@@ -3296,11 +3311,11 @@ function LogsTab({ agentId }: { agentId: string }) {
   };
 
   const learningEventLabel = (eventType: string) => {
-    if (eventType === 'query_start') return 'Query';
-    if (eventType === 'query_complete') return 'Complete';
-    if (eventType === 'tool_call') return 'Tool Call';
-    if (eventType === 'tool_result') return 'Tool Result';
-    if (eventType === 'query_error') return 'Error';
+    if (eventType === 'query_start') return tx('Query');
+    if (eventType === 'query_complete') return tx('Complete');
+    if (eventType === 'tool_call') return tx('Tool Call');
+    if (eventType === 'tool_result') return tx('Tool Result');
+    if (eventType === 'query_error') return tx('Error');
     return eventType;
   };
 
@@ -3308,15 +3323,15 @@ function LogsTab({ agentId }: { agentId: string }) {
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <span className="text-sm font-medium" style={{ color: 'var(--color-text)' }}>
-          Activity Log
+          {tx('Activity Log')}
         </span>
         <span className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
-          {timeline.length} entr{timeline.length !== 1 ? 'ies' : 'y'} (auto-refreshing)
+          {timeline.length === 1 ? tx('1 entry') : tx('{0} entries', timeline.length)} {tx('(auto-refreshing)')}
         </span>
       </div>
       {timeline.length === 0 ? (
         <div className="text-sm text-center py-8" style={{ color: 'var(--color-text-tertiary)' }}>
-          No activity yet. Send a message or run the agent to generate logs.
+          {tx('No activity yet. Send a message or run the agent to generate logs.')}
         </div>
       ) : (
         <div className="space-y-2">
@@ -3382,7 +3397,7 @@ function LogsTab({ agentId }: { agentId: string }) {
                       className="text-[10px] px-1.5 py-0.5 rounded font-medium"
                       style={{ background: 'var(--color-bg)', color: 'var(--color-text-secondary)' }}
                     >
-                      Trace
+                      {tx('Trace')}
                     </span>
                     {errorDetail && (
                       <span
@@ -3404,16 +3419,16 @@ function LogsTab({ agentId }: { agentId: string }) {
                 </div>
                 <div className="flex items-center gap-3 mt-1 text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
                   <span>{t.duration.toFixed(1)}s</span>
-                  <span>{t.steps} step{t.steps !== 1 ? 's' : ''}</span>
+                  <span>{t.steps === 1 ? tx('1 step') : tx('{0} steps', t.steps)}</span>
                 </div>
                 {isExpanded && errorDetail && (
                   <div className="mt-2 pt-2 space-y-1.5 text-xs" style={{ borderTop: '1px solid var(--color-border)' }}>
                     <div>
-                      <span className="font-medium" style={{ color: 'var(--color-text-secondary)' }}>Error: </span>
+                      <span className="font-medium" style={{ color: 'var(--color-text-secondary)' }}>{tx('Error:')} </span>
                       <span style={{ color: 'var(--color-text)' }}>{errorDetail.error_message}</span>
                     </div>
                     <div>
-                      <span className="font-medium" style={{ color: 'var(--color-text-secondary)' }}>Action: </span>
+                      <span className="font-medium" style={{ color: 'var(--color-text-secondary)' }}>{tx('Action:')} </span>
                       <span style={{ color: 'var(--color-text)' }}>{errorDetail.suggested_action}</span>
                     </div>
                   </div>
@@ -3494,8 +3509,8 @@ export function AgentsPage() {
     try {
       await runManagedAgent(id);
     } catch (err: any) {
-      toast.error('Failed to start agent', {
-        description: err.message || 'Unknown error',
+      toast.error(tx('Failed to start agent'), {
+        description: err.message || tx('Unknown error'),
       });
       await refresh();
       return;
@@ -3505,12 +3520,12 @@ export function AgentsPage() {
       try {
         const agent = await fetchManagedAgent(id);
         if (agent.status === 'error') {
-          toast.error(`Agent "${agent.name}" failed`, {
-            description: agent.summary_memory?.replace(/^ERROR: /, '') || 'Unknown error',
+          toast.error(tx('Agent "{0}" failed', agent.name), {
+            description: agent.summary_memory?.replace(/^ERROR: /, '') || tx('Unknown error'),
           });
           useAppStore.getState().addLogEntry({
             timestamp: Date.now(), level: 'error', category: 'model',
-            message: `Agent "${agent.name}" failed: ${agent.summary_memory || 'Unknown error'}`,
+            message: tx('Agent "{0}" failed: {1}', agent.name, agent.summary_memory || 'Unknown error'),
           });
         }
       } catch {}
@@ -3522,14 +3537,14 @@ export function AgentsPage() {
     try {
       const result = await recoverManagedAgent(id);
       if (result.checkpoint) {
-        toast.success('Agent recovered from checkpoint');
+        toast.success(tx('Agent recovered from checkpoint'));
       } else {
-        toast.success('Agent reset to idle (no checkpoint available)');
+        toast.success(tx('Agent reset to idle (no checkpoint available)'));
       }
       setDetailTab('overview');
     } catch (err: any) {
-      toast.error('Recovery failed', {
-        description: err.message || 'Unknown error',
+      toast.error(tx('Recovery failed'), {
+        description: err.message || tx('Unknown error'),
       });
     }
     await refresh();
@@ -3543,8 +3558,8 @@ export function AgentsPage() {
         for (const agent of agents) {
           const prev = prevStatuses.current[agent.id];
           if (prev && prev !== 'error' && agent.status === 'error') {
-            toast.error(`Agent "${agent.name}" failed`, {
-              description: agent.summary_memory?.replace(/^ERROR: /, '') || 'Unknown error',
+            toast.error(tx('Agent "{0}" failed', agent.name), {
+              description: agent.summary_memory?.replace(/^ERROR: /, '') || tx('Unknown error'),
             });
           }
           prevStatuses.current[agent.id] = agent.status;
@@ -3562,7 +3577,7 @@ export function AgentsPage() {
   if (loading) {
     return (
       <div className="flex-1 flex items-center justify-center" style={{ color: 'var(--color-text-tertiary)' }}>
-        Loading agents...
+        {tx('Loading agents...')}
       </div>
     );
   }
@@ -3576,13 +3591,13 @@ export function AgentsPage() {
         : null;
 
     const DETAIL_TABS = [
-      { id: 'interact', label: 'Interact', icon: MessageSquare },
-      { id: 'overview', label: 'Overview', icon: Activity },
-      { id: 'channels', label: 'Data Sources', icon: Database },
-      { id: 'messaging', label: 'Messaging Channels', icon: Wifi },
-      { id: 'tasks', label: 'Tasks', icon: ListTodo },
-      { id: 'memory', label: 'Memory', icon: Brain },
-      { id: 'learning', label: 'Learning', icon: Settings },
+      { id: 'interact', label: tx('Interact'), icon: MessageSquare },
+      { id: 'overview', label: tx('Overview'), icon: Activity },
+      { id: 'channels', label: tx('Data Sources'), icon: Database },
+      { id: 'messaging', label: tx('Messaging Channels'), icon: Wifi },
+      { id: 'tasks', label: tx('Tasks'), icon: ListTodo },
+      { id: 'memory', label: tx('Memory'), icon: Brain },
+      { id: 'learning', label: tx('Learning'), icon: Settings },
       { id: 'logs', label: 'Logs', icon: FileText },
     ] as const;
 
@@ -3595,7 +3610,7 @@ export function AgentsPage() {
           className="flex items-center gap-1 mb-4 text-sm cursor-pointer"
           style={{ color: 'var(--color-text-secondary)' }}
         >
-          <ChevronLeft size={16} /> Back to agents
+          <ChevronLeft size={16} /> {tx('Back to agents')}
         </button>
 
         {/* Header */}
@@ -3621,7 +3636,7 @@ export function AgentsPage() {
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs"
                 style={{ background: 'var(--color-success)20', color: 'var(--color-success)', border: '1px solid var(--color-success)40' }}
               >
-                <MessageSquare size={13} /> Chat ready — just type below
+                <MessageSquare size={13} /> {tx('Chat ready — just type below')}
               </span>
             ) : (
               <button
@@ -3629,7 +3644,7 @@ export function AgentsPage() {
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm cursor-pointer font-medium"
                 style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
               >
-                <Zap size={13} /> Run Now
+                <Zap size={13} /> {tx('Run Now')}
               </button>
             )}
             {(selectedAgent.status === 'running' || selectedAgent.status === 'idle') && (
@@ -3638,7 +3653,7 @@ export function AgentsPage() {
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm cursor-pointer"
                 style={{ background: 'var(--color-bg-secondary)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}
               >
-                <Pause size={13} /> Pause
+                <Pause size={13} /> {tx('Pause')}
               </button>
             )}
             {selectedAgent.status === 'paused' && (
@@ -3647,7 +3662,7 @@ export function AgentsPage() {
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm cursor-pointer"
                 style={{ background: 'var(--color-success)20', color: 'var(--color-success)', border: '1px solid var(--color-success)40' }}
               >
-                <Play size={13} /> Resume
+                <Play size={13} /> {tx('Resume')}
               </button>
             )}
             {(selectedAgent.status === 'error' || selectedAgent.status === 'stalled' || selectedAgent.status === 'needs_attention') && (
@@ -3656,12 +3671,12 @@ export function AgentsPage() {
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm cursor-pointer"
                 style={{ background: 'var(--color-error)20', color: 'var(--color-error)', border: '1px solid var(--color-error)40' }}
               >
-                <AlertTriangle size={13} /> Recover
+                <AlertTriangle size={13} /> {tx('Recover')}
               </button>
             )}
             <button
               onClick={async () => {
-                if (window.confirm(`Delete ${selectedAgent.name}? This cannot be undone.`)) {
+                if (window.confirm(tx('Delete {0}? This cannot be undone.', selectedAgent.name))) {
                   await deleteManagedAgent(selectedAgent.id);
                   setSelectedAgentId(null);
                   await refresh();
@@ -3669,7 +3684,7 @@ export function AgentsPage() {
               }}
               className="p-1.5 rounded-lg cursor-pointer transition-colors"
               style={{ color: 'var(--color-error)', background: 'var(--color-error)15' }}
-              title="Delete agent"
+              title={tx('Delete agent')}
             >
               <Trash2 size={15} />
             </button>
@@ -3707,7 +3722,7 @@ export function AgentsPage() {
               style={{ background: 'var(--color-bg-secondary)', border: '1px solid var(--color-border)' }}
             >
               <h3 className="text-sm font-semibold mb-2" style={{ color: 'var(--color-text)' }}>
-                Configuration
+                {tx('Configuration')}
               </h3>
               <AgentConfigGrid agent={selectedAgent} onAgentUpdated={refresh} />
               <div className="mt-2 pt-2" style={{ borderTop: '1px solid var(--color-border)' }}>
@@ -3728,19 +3743,19 @@ export function AgentsPage() {
               >
                 <Database size={16} style={{ color: 'var(--color-accent)', flexShrink: 0, marginTop: 2 }} />
                 <div style={{ color: 'var(--color-text-secondary)' }}>
-                  <strong>Tip:</strong> Connect your personal data in the{' '}
+                  <strong>{tx('Tip:')}</strong> {tx('Connect your personal data in the')}{' '}
                   <button
                     onClick={() => setDetailTab('channels')}
                     className="cursor-pointer underline"
                     style={{ color: 'var(--color-accent)', background: 'none', border: 'none', padding: 0, font: 'inherit' }}
-                  >Data Sources</button>{' '}
-                  tab, then set up{' '}
+                  >{tx('Data Sources')}</button>{' '}
+                  {tx('tab, then set up')}{' '}
                   <button
                     onClick={() => setDetailTab('messaging')}
                     className="cursor-pointer underline"
                     style={{ color: 'var(--color-accent)', background: 'none', border: 'none', padding: 0, font: 'inherit' }}
-                  >Messaging Channels</button>{' '}
-                  to talk to this agent from your phone.
+                  >{tx('Messaging Channels')}</button>{' '}
+                  {tx('to talk to this agent from your phone.')}
                 </div>
               </div>
             )}
@@ -3760,7 +3775,7 @@ export function AgentsPage() {
               ];
               const energyWh = (inTok + outTok) / 1000 * 0.4;
               const energyKj = energyWh * 3.6;
-              const fmtFlops = flops >= 1e15 ? `${(flops / 1e15).toFixed(1)} PFLOPs` : `${(flops / 1e12).toFixed(1)} TFLOPs`;
+              const fmtFlops = flops >= 1e15 ? tx('{0} PFLOPs', (flops / 1e15).toFixed(1)) : tx('{0} TFLOPs', (flops / 1e12).toFixed(1));
               const hasSavings = inTok + outTok > 0;
               const sectionTitle = { fontSize: 11, fontWeight: 600, color: 'var(--color-text-tertiary)', textTransform: 'uppercase' as const, letterSpacing: '0.05em', marginBottom: 8 };
               return (
@@ -3768,19 +3783,19 @@ export function AgentsPage() {
                   <div className="flex gap-0 flex-wrap items-stretch">
                     {/* Agent Statistics */}
                     <div className="pr-5">
-                      <p style={sectionTitle}>Agent Statistics</p>
+                      <p style={sectionTitle}>{tx('Agent Statistics')}</p>
                       <div className="flex gap-5">
                         <div>
                           <p className="text-xl font-bold leading-none" style={{ color: 'var(--color-text)' }}>{selectedAgent.total_runs ?? 0}</p>
-                          <p className="text-xs mt-1" style={{ color: 'var(--color-text-tertiary)' }}>Total Queries</p>
+                          <p className="text-xs mt-1" style={{ color: 'var(--color-text-tertiary)' }}>{tx('Total Queries')}</p>
                         </div>
                         <div>
                           <p className="text-xl font-bold leading-none" style={{ color: 'var(--color-text)' }}>{inTok.toLocaleString()}</p>
-                          <p className="text-xs mt-1" style={{ color: 'var(--color-text-tertiary)' }}>Input Tokens</p>
+                          <p className="text-xs mt-1" style={{ color: 'var(--color-text-tertiary)' }}>{tx('Input Tokens')}</p>
                         </div>
                         <div>
                           <p className="text-xl font-bold leading-none" style={{ color: 'var(--color-text)' }}>{outTok.toLocaleString()}</p>
-                          <p className="text-xs mt-1" style={{ color: 'var(--color-text-tertiary)' }}>Output Tokens</p>
+                          <p className="text-xs mt-1" style={{ color: 'var(--color-text-tertiary)' }}>{tx('Output Tokens')}</p>
                         </div>
                       </div>
                     </div>
@@ -3788,22 +3803,22 @@ export function AgentsPage() {
                       <div style={{ width: 1, background: 'var(--color-border)' }} />
                       {/* Local Utilization */}
                       <div className="px-5">
-                        <p style={sectionTitle}>Local Utilization</p>
+                        <p style={sectionTitle}>{tx('Local Utilization')}</p>
                         <div className="flex gap-5">
                           <div>
                             <p className="text-xl font-bold leading-none" style={{ color: 'var(--color-success)' }}>{fmtFlops}</p>
-                            <p className="text-xs mt-1" style={{ color: 'var(--color-text-tertiary)' }}>Compute</p>
+                            <p className="text-xs mt-1" style={{ color: 'var(--color-text-tertiary)' }}>{tx('Compute')}</p>
                           </div>
                           <div>
                             <p className="text-xl font-bold leading-none" style={{ color: 'var(--color-success)' }}>{energyKj.toFixed(2)} kJ</p>
-                            <p className="text-xs mt-1" style={{ color: 'var(--color-text-tertiary)' }}>Energy</p>
+                            <p className="text-xs mt-1" style={{ color: 'var(--color-text-tertiary)' }}>{tx('Energy')}</p>
                           </div>
                         </div>
                       </div>
                       <div style={{ width: 1, background: 'var(--color-border)' }} />
                       {/* Dollars Saved */}
                       <div className="pl-5">
-                        <p style={sectionTitle}>Dollars Saved vs.</p>
+                        <p style={sectionTitle}>{tx('Dollars Saved vs.')}</p>
                         <div className="flex gap-5">
                           {providers.map((p) => {
                             const cost = (inTok / 1e6) * p.inPer1M + (outTok / 1e6) * p.outPer1M;
@@ -3828,7 +3843,7 @@ export function AgentsPage() {
                 style={{ background: 'var(--color-bg-secondary)', border: '1px solid var(--color-border)' }}
               >
                 <h3 className="text-sm font-medium mb-2" style={{ color: 'var(--color-text-secondary)' }}>
-                  Messaging Channels
+                  {tx('Messaging Channels')}
                 </h3>
                 {channels.map((b) => (
                   <div key={b.id} className="text-sm py-1" style={{ color: 'var(--color-text)' }}>
@@ -3880,7 +3895,7 @@ export function AgentsPage() {
             ))}
             {tasks.length === 0 && (
               <div className="text-sm py-8 text-center" style={{ color: 'var(--color-text-tertiary)' }}>
-                No tasks assigned.
+                {tx('No tasks assigned.')}
               </div>
             )}
           </div>
@@ -3893,10 +3908,10 @@ export function AgentsPage() {
             style={{ background: 'var(--color-bg-secondary)', border: '1px solid var(--color-border)' }}
           >
             <h3 className="text-sm font-medium mb-3 flex items-center gap-2" style={{ color: 'var(--color-text-secondary)' }}>
-              <Brain size={14} /> Summary Memory
+              <Brain size={14} /> {tx('Summary Memory')}
             </h3>
             <p className="whitespace-pre-wrap text-sm" style={{ color: 'var(--color-text)' }}>
-              {selectedAgent.summary_memory || 'Agent has no stored memory yet.'}
+              {selectedAgent.summary_memory || tx('Agent has no stored memory yet.')}
             </p>
           </div>
         )}
@@ -3935,7 +3950,7 @@ export function AgentsPage() {
       <header className="mb-6">
         <div className="flex justify-between items-center">
           <h1 className="text-lg font-semibold" style={{ color: 'var(--color-text)' }}>
-            Agents
+            {tx('Agents')}
           </h1>
           <button
             onClick={() => agentManagerAvailable && setShowWizard(true)}
@@ -3946,11 +3961,11 @@ export function AgentsPage() {
               color: agentManagerAvailable === false ? 'var(--color-text-tertiary)' : 'var(--color-on-accent)',
             }}
           >
-            <Plus size={15} /> New Agent
+            <Plus size={15} /> {tx('New Agent')}
           </button>
         </div>
         <p className="text-sm mt-2 max-w-2xl" style={{ color: 'var(--color-text-secondary)' }}>
-          Long-running autonomous agents that can monitor sources, run tasks on a schedule, and message you through connected channels.
+          {tx('Long-running autonomous agents that can monitor sources, run tasks on a schedule, and message you through connected channels.')}
         </p>
       </header>
 
@@ -3964,7 +3979,7 @@ export function AgentsPage() {
           }}
         >
           <AlertTriangle size={16} />
-          <span>Agent manager is not enabled. Set <code className="font-mono text-xs">agent_manager.enabled = true</code> in your config.</span>
+          <span>{tx('Agent manager is not enabled. Set')} <code className="font-mono text-xs">agent_manager.enabled = true</code> {tx('in your config.')}</span>
         </div>
       )}
 
@@ -3999,9 +4014,9 @@ export function AgentsPage() {
         <div className="text-center py-16" style={{ color: 'var(--color-text-tertiary)' }}>
           <Bot size={48} className="mx-auto mb-4 opacity-30" />
           <p className="mb-2 font-medium" style={{ color: 'var(--color-text-secondary)' }}>
-            No agents yet
+            {tx('No agents yet')}
           </p>
-          <p className="text-sm mb-6">Create your first agent to get started with autonomous task management.</p>
+          <p className="text-sm mb-6">{tx('Create your first agent to get started with autonomous task management.')}</p>
           <button
             onClick={() => agentManagerAvailable && setShowWizard(true)}
             disabled={agentManagerAvailable === false}
@@ -4011,7 +4026,7 @@ export function AgentsPage() {
               color: agentManagerAvailable === false ? 'var(--color-text-tertiary)' : 'var(--color-on-accent)',
             }}
           >
-            <Plus size={15} /> Launch your first agent
+            <Plus size={15} /> {tx('Launch your first agent')}
           </button>
         </div>
       )}

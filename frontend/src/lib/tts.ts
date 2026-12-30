@@ -1,6 +1,9 @@
 import { create } from 'zustand';
 import { synthesizeSpeech, fetchTtsHealth } from './api';
 import { toSpeakableText } from './message-text';
+import { tx } from './i18n';
+import { isMobileApp } from './mobile/platform';
+import { speak as speakNatively, stopSpeaking } from './mobile/voice';
 
 export type TtsState = 'idle' | 'loading' | 'speaking';
 
@@ -53,6 +56,7 @@ export function shouldAutoplayFinishedReply(
 }
 
 function teardown(): void {
+  if (isMobileApp()) stopSpeaking();
   if (audio) {
     // Detach first: clearing src re-runs the media load algorithm, which fails
     // on an empty source and dispatches an `error` event. With the handler
@@ -83,6 +87,10 @@ export const useTtsStore = create<TtsStore>((set, get) => ({
   autoSpokenId: null,
 
   ensureHealth: () => {
+    if (isMobileApp()) {
+      set({ available: true });
+      return Promise.resolve();
+    }
     if (healthProbe) return healthProbe;
     healthProbe = fetchTtsHealth()
       .then((health) => {
@@ -109,6 +117,17 @@ export const useTtsStore = create<TtsStore>((set, get) => ({
     teardown();
     set({ state: 'loading', speakingId: id, error: null, errorId: null });
 
+    if (isMobileApp()) {
+      set({ state: 'speaking' });
+      try {
+        await speakNatively(trimmed, () => mine === token);
+        if (mine === token) set({ state: 'idle', speakingId: null });
+      } catch {
+        if (mine === token) set({ state: 'idle', speakingId: null, error: tx('Playback failed'), errorId: id });
+      }
+      return;
+    }
+
     const ac = new AbortController();
     controller = ac;
 
@@ -129,7 +148,7 @@ export const useTtsStore = create<TtsStore>((set, get) => ({
       el.onerror = () => {
         if (mine !== token) return;
         teardown();
-        set({ state: 'idle', speakingId: null, error: 'Playback failed', errorId: id });
+        set({ state: 'idle', speakingId: null, error: tx('Playback failed'), errorId: id });
       };
 
       await el.play();
@@ -141,7 +160,7 @@ export const useTtsStore = create<TtsStore>((set, get) => ({
       set({
         state: 'idle',
         speakingId: null,
-        error: err instanceof Error ? err.message : 'Speech synthesis failed',
+        error: err instanceof Error ? err.message : tx('Speech synthesis failed'),
         errorId: id,
       });
     }

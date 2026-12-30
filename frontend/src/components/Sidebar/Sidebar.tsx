@@ -17,12 +17,16 @@ import {
   Loader2,
   ScrollText,
   Database,
+  MonitorSmartphone,
 } from 'lucide-react';
 import { ConversationList } from './ConversationList';
 import { useAppStore } from '../../lib/store';
+import { isMobileApp, isSmallScreen } from '../../lib/mobile/platform';
+import { modelLabel } from '../../lib/mobile/local-ai';
+import { tx } from '../../lib/i18n';
 
 export function Sidebar() {
-  const navigate = useNavigate();
+  const routerNavigate = useNavigate();
   const location = useLocation();
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -34,6 +38,13 @@ export function Sidebar() {
   const setCommandPaletteOpen = useAppStore((s) => s.setCommandPaletteOpen);
   const modelLoading = useAppStore((s) => s.modelLoading);
   const deepResearch = useAppStore((s) => s.deepResearch);
+
+  const setSidebarOpen = useAppStore((s) => s.setSidebarOpen);
+  const navigate = (path: string) => {
+    routerNavigate(path);
+    // As an overlay it hides the screen the user just asked for.
+    if (isSmallScreen()) setSidebarOpen(false);
+  };
 
   const settings = useAppStore((s) => s.settings);
   const updateSettings = useAppStore((s) => s.updateSettings);
@@ -52,15 +63,23 @@ export function Sidebar() {
     navigate('/');
   };
 
-  const navItems = [
+  const allItems = [
     { path: '/', icon: MessageSquare, label: 'Chat' },
-    { path: '/dashboard', icon: BarChart3, label: 'Dashboard' },
-    { path: '/data-sources', icon: Database, label: 'Data Sources' },
-    { path: '/agents', icon: Bot, label: 'Agents' },
+    { path: '/dashboard', icon: BarChart3, label: tx('Dashboard') },
+    { path: '/data-sources', icon: Database, label: tx('Data Sources') },
+    { path: '/agents', icon: Bot, label: tx('Agents') },
     { path: '/logs', icon: ScrollText, label: 'Logs' },
-    { path: '/settings', icon: Settings, label: 'Settings' },
-    { path: '/get-started', icon: Rocket, label: 'Get Started' },
+    { path: '/settings', icon: Settings, label: tx('Settings') },
+...(isMobileApp()
+      ? [
+          { path: '/connect', icon: MonitorSmartphone, label: tx('Computer') },
+          { path: '/device-models', icon: Cpu, label: tx('Models on the phone') },
+        ]
+      : [{ path: '/get-started', icon: Rocket, label: tx('Get Started') }]),
   ];
+  // On a small screen these are already in the bottom bar.
+  const inBottomBar = ['/', '/agents', '/data-sources', '/dashboard', '/settings'];
+
 
   return (
     <>
@@ -68,7 +87,7 @@ export function Sidebar() {
       {!sidebarOpen && (
         <button
           onClick={toggleSidebar}
-          className="fixed top-3 left-3 z-30 p-2 rounded-lg transition-colors cursor-pointer"
+          className="max-md:hidden fixed top-3 left-3 z-30 p-2 rounded-lg transition-colors cursor-pointer"
           style={{ color: 'var(--color-text-secondary)', background: 'var(--color-bg-secondary)' }}
           onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-bg-tertiary)')}
           onMouseLeave={(e) => (e.currentTarget.style.background = 'var(--color-bg-secondary)')}
@@ -79,8 +98,8 @@ export function Sidebar() {
 
       <aside
         className={`
-          flex flex-col h-full shrink-0 transition-all duration-200 ease-in-out overflow-hidden
-          fixed md:relative z-30
+          flex flex-col h-full max-md:h-dvh shrink-0 transition-all duration-200 ease-in-out overflow-hidden
+          sidebar max-md:fixed max-md:top-0 max-md:left-0 md:relative z-30
           ${sidebarOpen ? 'w-[260px]' : 'w-0'}
         `}
         style={{
@@ -90,7 +109,7 @@ export function Sidebar() {
           borderRight: sidebarOpen ? '1px solid var(--color-border)' : 'none',
         }}
       >
-        <div className="flex flex-col h-full w-[260px]">
+        <div className="flex flex-col h-full w-[260px]" style={{ paddingTop: 'var(--safe-top)', paddingBottom: 'var(--safe-bottom)' }}>
           {/* Header */}
           <div className="flex items-center justify-between px-3 pt-3 pb-2">
             <button
@@ -109,7 +128,7 @@ export function Sidebar() {
                 style={{ color: 'var(--color-text-secondary)' }}
                 onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-bg-tertiary)')}
                 onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-                title={`Theme: ${settings.theme} (click for ${nextTheme})`}
+                title={tx('Theme: {0} (click for {1})', settings.theme, nextTheme)}
               >
                 <ThemeIcon size={16} />
               </button>
@@ -119,7 +138,7 @@ export function Sidebar() {
                 style={{ color: 'var(--color-text-secondary)' }}
                 onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-bg-tertiary)')}
                 onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-                title="New chat"
+                title={tx('New chat')}
               >
                 <Plus size={18} />
               </button>
@@ -128,7 +147,7 @@ export function Sidebar() {
 
           {/* Model badge */}
           <button
-            onClick={() => setCommandPaletteOpen(true)}
+            onClick={() => { setCommandPaletteOpen(true); if (isSmallScreen()) setSidebarOpen(false); }}
             className="mx-3 mb-2 flex items-center gap-2 px-3 py-2 rounded-lg text-xs transition-colors cursor-pointer"
             style={{
               background: 'var(--color-bg-secondary)',
@@ -149,18 +168,18 @@ export function Sidebar() {
                 style={{ color: deepResearch ? 'var(--color-accent)' : 'var(--color-text)' }}
               >
                 {deepResearch
-                  ? 'Deep Research'
-                  : selectedModel || serverInfo?.model || 'Select model'}
+                  ? tx('Deep Research')
+                  : modelLabel(selectedModel) || serverInfo?.model || tx('Select model')}
               </span>
               {modelLoading && (
                 <span className="text-[10px] block text-left" style={{ color: 'var(--color-accent)' }}>
-                  Loading model...
+                  {tx('Loading model...')}
                 </span>
               )}
             </div>
             {!modelLoading && (
               <kbd
-                className="text-[10px] px-1.5 py-0.5 rounded font-mono"
+                className="max-md:hidden text-[10px] px-1.5 py-0.5 rounded font-mono"
                 style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text-tertiary)' }}
               >
                 ⌘K
@@ -177,7 +196,7 @@ export function Sidebar() {
               <Search size={14} style={{ color: 'var(--color-text-tertiary)' }} />
               <input
                 type="text"
-                placeholder="Search chats..."
+                placeholder={tx('Search chats...')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="flex-1 bg-transparent outline-none text-sm"
@@ -193,13 +212,13 @@ export function Sidebar() {
 
           {/* Bottom nav */}
           <nav className="px-2 pb-3 pt-2 flex flex-col gap-0.5" style={{ borderTop: '1px solid var(--color-border)' }}>
-            {navItems.map((item) => {
+            {allItems.map((item) => {
               const isActive = location.pathname === item.path;
               return (
                 <button
                   key={item.path}
                   onClick={() => navigate(item.path)}
-                  className="relative flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors w-full text-left cursor-pointer"
+                  className={`${inBottomBar.includes(item.path) ? 'max-md:hidden ' : ''}relative flex items-center gap-3 px-3 py-2 max-md:min-h-11 rounded-lg text-sm transition-colors w-full text-left cursor-pointer`}
                   style={{
                     background: isActive ? 'var(--color-accent-subtle)' : 'transparent',
                     color: isActive ? 'var(--color-text)' : 'var(--color-text-secondary)',

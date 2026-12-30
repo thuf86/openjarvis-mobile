@@ -7,6 +7,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import App from './App';
 import { initApiBase } from './lib/api';
 import { initAnalytics } from './lib/analytics';
+import { isMobileApp } from './lib/mobile/platform';
 import './index.css';
 
 function applyTheme() {
@@ -32,7 +33,8 @@ applyTheme();
 initApiBase().finally(() => {
   // Kick off analytics init in the background — it's never awaited so
   // a slow/failed identity fetch never delays UI render.
-  void initAnalytics();
+  // The phone app sends no usage statistics.
+  if (!isMobileApp()) void initAnalytics();
 
   createRoot(document.getElementById('root')!).render(
     <StrictMode>

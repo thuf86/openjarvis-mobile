@@ -1,3 +1,4 @@
+import { tx } from '../lib/i18n';
 export interface SetupStep {
   label: string;
   url?: string;
@@ -95,15 +96,15 @@ export const SOURCE_CATALOG: ConnectorMeta[] = [
   // ── Upload / Paste ─────────────────────────────────────────────────
   {
     connector_id: 'upload',
-    display_name: 'Upload / Paste',
+    display_name: tx('Upload / Paste'),
     auth_type: 'filesystem',
     category: 'other',
     icon: 'FileUp',
     color: 'text-blue-400',
-    description: 'Paste text or upload documents',
-    unitLabel: 'documents',
+    description: tx('Paste text or upload documents'),
+    unitLabel: tx('documents'),
     steps: [
-      { label: 'Paste text or upload files (.txt, .md, .pdf, .docx, .csv) to add them to your knowledge base.' },
+      { label: tx('Paste text or upload files (.txt, .md, .pdf, .docx, .csv) to add them to your knowledge base.') },
     ],
     inputFields: [],
   },
@@ -118,22 +119,22 @@ export const SOURCE_CATALOG: ConnectorMeta[] = [
     category: 'communication',
     icon: 'Mail',
     color: 'text-red-400',
-    description: 'Email messages and threads',
-    unitLabel: 'emails',
+    description: tx('Email messages and threads'),
+    unitLabel: tx('emails'),
     steps: [
       {
-        label: 'Make sure 2-Step Verification is enabled, then generate a 16-character App Password (Mail / Other / "OpenJarvis"). Paste it below \u2014 spaces are fine, and use the app password, not your regular Gmail password.',
+        label: tx('Make sure 2-Step Verification is enabled, then generate a 16-character App Password (Mail / Other / "OpenJarvis"). Paste it below — spaces are fine, and use the app password, not your regular Gmail password.'),
         url: 'https://myaccount.google.com/apppasswords',
-        urlLabel: 'How to get an app password \u2192',
+        urlLabel: tx('How to get an app password →'),
       },
     ],
     troubleshooting: [
-      "Don't see App Passwords? Make sure 2-Step Verification is enabled first.",
-      "Google Workspace user? Your admin may need to enable App Passwords for your organization.",
+      tx('Don\'t see App Passwords? Make sure 2-Step Verification is enabled first.'),
+      tx('Google Workspace user? Your admin may need to enable App Passwords for your organization.'),
     ],
     inputFields: [
       { name: 'email', placeholder: 'you@gmail.com', type: 'text' },
-      { name: 'password', placeholder: 'App password (xxxx xxxx xxxx xxxx)', type: 'password' },
+      { name: 'password', placeholder: tx('App password (xxxx xxxx xxxx xxxx)'), type: 'password' },
     ],
   },
   {
@@ -143,41 +144,41 @@ export const SOURCE_CATALOG: ConnectorMeta[] = [
     category: 'communication',
     icon: 'Mail',
     color: 'text-amber-400',
-    description: 'Any IMAP mailbox',
-    unitLabel: 'emails',
+    description: tx('Any IMAP mailbox'),
+    unitLabel: tx('emails'),
     steps: [
       {
-        label: 'Generate an app password with your email provider (IMAP must be enabled), then enter your email address and app password. Known providers are detected automatically; use the optional server settings for other providers.',
+        label: tx('Generate an app password with your email provider (IMAP must be enabled), then enter your email address and app password. Known providers are detected automatically; use the optional server settings for other providers.'),
       },
     ],
     troubleshooting: [
-      'Most providers require an app password rather than your normal password.',
-      'Use TLS for implicit TLS (usually port 993), or STARTTLS (usually port 143).',
-      'For security, private, loopback, link-local, and otherwise non-public server addresses are rejected.',
+      tx('Most providers require an app password rather than your normal password.'),
+      tx('Use TLS for implicit TLS (usually port 993), or STARTTLS (usually port 143).'),
+      tx('For security, private, loopback, link-local, and otherwise non-public server addresses are rejected.'),
     ],
     inputFields: [
       { name: 'email', placeholder: 'you@example.com', type: 'text' },
-      { name: 'password', placeholder: 'App password', type: 'password' },
+      { name: 'password', placeholder: tx('App password'), type: 'password' },
       {
         name: 'host',
-        placeholder: 'IMAP host (optional; auto-detected)',
+        placeholder: tx('IMAP host (optional; auto-detected)'),
         type: 'text',
         required: false,
       },
       {
         name: 'port',
-        placeholder: 'Port (optional; 993 or 143)',
+        placeholder: tx('Port (optional; 993 or 143)'),
         type: 'number',
         required: false,
       },
       {
         name: 'security',
-        placeholder: 'Connection security',
+        placeholder: tx('Connection security'),
         type: 'select',
         defaultValue: 'tls',
         options: [
-          { value: 'tls', label: 'TLS (usually port 993)' },
-          { value: 'starttls', label: 'STARTTLS (usually port 143)' },
+          { value: 'tls', label: tx('TLS (usually port 993)') },
+          { value: 'starttls', label: tx('STARTTLS (usually port 143)') },
         ],
       },
     ],
@@ -189,30 +190,30 @@ export const SOURCE_CATALOG: ConnectorMeta[] = [
     category: 'communication',
     icon: 'Hash',
     color: 'text-purple-400',
-    description: 'Read messages from every channel, private channel, DM, and group DM you have access to',
-    unitLabel: 'messages',
+    description: tx('Read messages from every channel, private channel, DM, and group DM you have access to'),
+    unitLabel: tx('messages'),
     steps: [
       {
-        label: 'Go to api.slack.com/apps and click "Create New App" → choose "From scratch". Name it "OpenJarvis" and pick your workspace',
+        label: tx('Go to api.slack.com/apps and click "Create New App" → choose "From scratch". Name it "OpenJarvis" and pick your workspace'),
         url: 'https://api.slack.com/apps',
-        urlLabel: 'Open Slack Apps',
+        urlLabel: tx('Open Slack Apps'),
       },
       {
-        label: 'In the left sidebar, click "OAuth & Permissions". Scroll down to "User Token Scopes" (NOT "Bot Token Scopes"). Click "Add an OAuth Scope" and add EACH of these scopes one by one:',
+        label: tx('In the left sidebar, click "OAuth & Permissions". Scroll down to "User Token Scopes" (NOT "Bot Token Scopes"). Click "Add an OAuth Scope" and add EACH of these scopes one by one:'),
       },
       {
-        label: 'channels:history • channels:read • groups:history • groups:read • im:history • im:read • mpim:history • mpim:read • users:read',
+        label: tx('channels:history • channels:read • groups:history • groups:read • im:history • im:read • mpim:history • mpim:read • users:read'),
       },
       {
-        label: 'In the left sidebar, click "Install App" → click "Install to Workspace" → click "Allow". After installing, copy the "User OAuth Token" that appears (starts with xoxp-, NOT xoxb-)',
+        label: tx('In the left sidebar, click "Install App" → click "Install to Workspace" → click "Allow". After installing, copy the "User OAuth Token" that appears (starts with xoxp-, NOT xoxb-)'),
       },
       {
-        label: 'Paste the user token below. Sync indexes every channel, private channel, DM, and group DM you have access to — no need to invite anything to channels',
+        label: tx('Paste the user token below. Sync indexes every channel, private channel, DM, and group DM you have access to — no need to invite anything to channels'),
       },
       {
-        label: '(Optional) Set the app icon: in the left sidebar click "Basic Information" → scroll to "Display Information" → upload the OpenJarvis logo',
+        label: tx('(Optional) Set the app icon: in the left sidebar click "Basic Information" → scroll to "Display Information" → upload the OpenJarvis logo'),
         url: 'https://github.com/open-jarvis/OpenJarvis/blob/main/assets/openjarvis-slack-icon.jpg',
-        urlLabel: 'Download icon',
+        urlLabel: tx('Download icon'),
       },
     ],
     inputFields: [
@@ -226,22 +227,22 @@ export const SOURCE_CATALOG: ConnectorMeta[] = [
     category: 'documents',
     icon: 'FileText',
     color: 'text-gray-300',
-    description: 'Pages and databases',
-    unitLabel: 'pages',
+    description: tx('Pages and databases'),
+    unitLabel: tx('pages'),
     steps: [
       {
-        label: 'Go to notion.so/profile/integrations → click "+ New integration". Name it "OpenJarvis", select your workspace, and click Submit',
+        label: tx('Go to notion.so/profile/integrations → click "+ New integration". Name it "OpenJarvis", select your workspace, and click Submit'),
         url: 'https://www.notion.so/profile/integrations',
-        urlLabel: 'Open Notion Integrations',
+        urlLabel: tx('Open Notion Integrations'),
       },
       {
-        label: 'Copy the "Internal Integration Secret" (starts with ntn_) and paste it below',
+        label: tx('Copy the "Internal Integration Secret" (starts with ntn_) and paste it below'),
       },
       {
-        label: 'To share ALL your pages at once: open any top-level page → click "..." (top right) → "Connections" → "Add connections" → search "OpenJarvis" → click it. This shares the page and all its sub-pages. Repeat for each top-level page, or share your entire workspace by doing this on every root page',
+        label: tx('To share ALL your pages at once: open any top-level page → click "..." (top right) → "Connections" → "Add connections" → search "OpenJarvis" → click it. This shares the page and all its sub-pages. Repeat for each top-level page, or share your entire workspace by doing this on every root page'),
       },
       {
-        label: 'Tip: if you have a single top-level page that contains everything, sharing just that one page will share all nested sub-pages automatically',
+        label: tx('Tip: if you have a single top-level page that contains everything, sharing just that one page will share all nested sub-pages automatically'),
       },
     ],
     inputFields: [
@@ -255,11 +256,11 @@ export const SOURCE_CATALOG: ConnectorMeta[] = [
     category: 'documents',
     icon: 'Mic',
     color: 'text-amber-400',
-    description: 'AI meeting notes',
-    unitLabel: 'meeting notes',
+    description: tx('AI meeting notes'),
+    unitLabel: tx('meeting notes'),
     steps: [
-      { label: 'Open the Granola desktop app. Click the gear icon (Settings) in the bottom-left corner, then click "API"' },
-      { label: 'Click "Generate API Key" (or copy your existing key). Paste the key below' },
+      { label: tx('Open the Granola desktop app. Click the gear icon (Settings) in the bottom-left corner, then click "API"') },
+      { label: tx('Click "Generate API Key" (or copy your existing key). Paste the key below') },
     ],
     inputFields: [
       { name: 'token', placeholder: 'grn_...', type: 'password' },
@@ -273,16 +274,16 @@ export const SOURCE_CATALOG: ConnectorMeta[] = [
     icon: 'MessageSquare',
     color: 'text-green-400',
     description: 'macOS Messages history',
-    unitLabel: 'messages',
+    unitLabel: tx('messages'),
     steps: [
       {
-        label: 'Open the Apple menu () → System Settings → Privacy & Security (in the left sidebar) → scroll down and click "Full Disk Access"',
+        label: tx('Open the Apple menu () → System Settings → Privacy & Security (in the left sidebar) → scroll down and click "Full Disk Access"'),
       },
       {
-        label: 'Click the "+" button at the bottom of the list. Navigate to Applications → Utilities → select "Terminal.app" (or iTerm2/Warp if you use those). If you\'re using the desktop app, also add "OpenJarvis.app" from Applications',
+        label: tx('Click the "+" button at the bottom of the list. Navigate to Applications → Utilities → select "Terminal.app" (or iTerm2/Warp if you use those). If you\'re using the desktop app, also add "OpenJarvis.app" from Applications'),
       },
       {
-        label: 'Toggle the switch ON next to each app you added. Close and reopen your terminal (or restart OpenJarvis). iMessage data will be detected automatically — no credentials needed',
+        label: tx('Toggle the switch ON next to each app you added. Close and reopen your terminal (or restart OpenJarvis). iMessage data will be detected automatically — no credentials needed'),
       },
     ],
   },
@@ -294,21 +295,21 @@ export const SOURCE_CATALOG: ConnectorMeta[] = [
     category: 'documents',
     icon: 'FolderOpen',
     color: 'text-purple-300',
-    description: 'Markdown vault',
-    unitLabel: 'notes',
+    description: tx('Markdown vault'),
+    unitLabel: tx('notes'),
     steps: [
       {
-        label: 'Find your vault path: open Obsidian → click the vault name in the bottom-left corner → "Manage Vaults" → look at the path shown under your vault name. On macOS this is usually ~/Documents/MyVault or ~/Library/Mobile Documents/iCloud~md~obsidian/Documents/MyVault',
+        label: tx('Find your vault path: open Obsidian → click the vault name in the bottom-left corner → "Manage Vaults" → look at the path shown under your vault name. On macOS this is usually ~/Documents/MyVault or ~/Library/Mobile Documents/iCloud~md~obsidian/Documents/MyVault'),
       },
       {
-        label: 'Alternatively, open Finder → navigate to your vault folder (it contains a hidden .obsidian directory). Right-click the folder → "Copy as Pathname" to get the full path',
+        label: tx('Alternatively, open Finder → navigate to your vault folder (it contains a hidden .obsidian directory). Right-click the folder → "Copy as Pathname" to get the full path'),
       },
       {
-        label: 'Paste the full path below. OpenJarvis will index all .md files in the vault',
+        label: tx('Paste the full path below. OpenJarvis will index all .md files in the vault'),
       },
     ],
     inputFields: [
-      { name: 'path', placeholder: '/Users/you/Documents/MyVault', type: 'text' },
+      { name: 'path', placeholder: tx('/Users/you/Documents/MyVault'), type: 'text' },
     ],
   },
   {
@@ -318,30 +319,30 @@ export const SOURCE_CATALOG: ConnectorMeta[] = [
     category: 'documents',
     icon: 'FolderOpen',
     color: 'text-blue-400',
-    description: 'Docs, Sheets, and files',
-    unitLabel: 'files',
+    description: tx('Docs, Sheets, and files'),
+    unitLabel: tx('files'),
     steps: [
       {
-        label: 'Go to Google Cloud Console → create a new project (or select an existing one). Give it any name (e.g. "OpenJarvis")',
+        label: tx('Go to Google Cloud Console → create a new project (or select an existing one). Give it any name (e.g. "OpenJarvis")'),
         url: 'https://console.cloud.google.com/projectcreate',
-        urlLabel: 'Create Project',
+        urlLabel: tx('Create Project'),
       },
       {
-        label: 'Enable the Google Drive API: click the link below, make sure your project is selected at the top, then click "Enable"',
+        label: tx('Enable the Google Drive API: click the link below, make sure your project is selected at the top, then click "Enable"'),
         url: 'https://console.cloud.google.com/apis/library/drive.googleapis.com',
-        urlLabel: 'Enable Drive API',
+        urlLabel: tx('Enable Drive API'),
       },
       {
-        label: 'Create OAuth credentials: go to Credentials (link below) → click "+ Create Credentials" → choose "OAuth client ID" → Application type: "Web application". Under "Authorized redirect URIs" add this server\'s callback (e.g. http://localhost:1313/v1/connectors/gdrive/oauth/callback — match the host/port your OpenJarvis server is bound to) → click "Create".',
+        label: tx('Create OAuth credentials: go to Credentials (link below) → click "+ Create Credentials" → choose "OAuth client ID" → Application type: "Web application". Under "Authorized redirect URIs" add this server\'s callback (e.g. http://localhost:1313/v1/connectors/gdrive/oauth/callback — match the host/port your OpenJarvis server is bound to) → click "Create".'),
         url: 'https://console.cloud.google.com/apis/credentials',
-        urlLabel: 'Open Credentials',
+        urlLabel: tx('Open Credentials'),
       },
       {
-        label: 'A dialog will show your Client ID and Client Secret. Copy both and paste them below, then click Connect — a Google sign-in window opens to finish authorization. (If you miss the dialog, click the download icon next to your OAuth client to see them again.)',
+        label: tx('A dialog will show your Client ID and Client Secret. Copy both and paste them below, then click Connect — a Google sign-in window opens to finish authorization. (If you miss the dialog, click the download icon next to your OAuth client to see them again.)'),
       },
     ],
     inputFields: [
-      { name: 'email', placeholder: 'Client ID (e.g. 123456-abc.apps.googleusercontent.com)', type: 'text' },
+      { name: 'email', placeholder: tx('Client ID (e.g. 123456-abc.apps.googleusercontent.com)'), type: 'text' },
       { name: 'password', placeholder: 'Client Secret', type: 'password' },
     ],
   },
@@ -353,26 +354,26 @@ export const SOURCE_CATALOG: ConnectorMeta[] = [
     category: 'pim',
     icon: 'Calendar',
     color: 'text-blue-400',
-    description: 'Events and meetings',
-    unitLabel: 'events',
+    description: tx('Events and meetings'),
+    unitLabel: tx('events'),
     steps: [
       {
-        label: 'Go to Google Cloud Console → use the same project as Google Drive (or create a new one)',
+        label: tx('Go to Google Cloud Console → use the same project as Google Drive (or create a new one)'),
         url: 'https://console.cloud.google.com/projectcreate',
-        urlLabel: 'Open Console',
+        urlLabel: tx('Open Console'),
       },
       {
-        label: 'Enable the Google Calendar API: click the link below, select your project, then click "Enable"',
+        label: tx('Enable the Google Calendar API: click the link below, select your project, then click "Enable"'),
         url: 'https://console.cloud.google.com/apis/library/calendar-json.googleapis.com',
-        urlLabel: 'Enable Calendar API',
+        urlLabel: tx('Enable Calendar API'),
       },
       {
-        label: 'Go to Credentials → "+ Create Credentials" → "OAuth client ID" → Application type: "Desktop app" → "Create". Copy the Client ID and Client Secret',
+        label: tx('Go to Credentials → "+ Create Credentials" → "OAuth client ID" → Application type: "Desktop app" → "Create". Copy the Client ID and Client Secret'),
         url: 'https://console.cloud.google.com/apis/credentials',
-        urlLabel: 'Open Credentials',
+        urlLabel: tx('Open Credentials'),
       },
       {
-        label: 'Paste the Client ID and Client Secret below (you can reuse the same OAuth client as Google Drive if you enabled both APIs in the same project)',
+        label: tx('Paste the Client ID and Client Secret below (you can reuse the same OAuth client as Google Drive if you enabled both APIs in the same project)'),
       },
     ],
     inputFields: [
@@ -387,26 +388,26 @@ export const SOURCE_CATALOG: ConnectorMeta[] = [
     category: 'pim',
     icon: 'Users',
     color: 'text-blue-400',
-    description: 'People and contact info',
-    unitLabel: 'contacts',
+    description: tx('People and contact info'),
+    unitLabel: tx('contacts'),
     steps: [
       {
-        label: 'Go to Google Cloud Console → use the same project as Google Drive (or create a new one)',
+        label: tx('Go to Google Cloud Console → use the same project as Google Drive (or create a new one)'),
         url: 'https://console.cloud.google.com/projectcreate',
-        urlLabel: 'Open Console',
+        urlLabel: tx('Open Console'),
       },
       {
-        label: 'Enable the People API: click the link below, select your project, then click "Enable"',
+        label: tx('Enable the People API: click the link below, select your project, then click "Enable"'),
         url: 'https://console.cloud.google.com/apis/library/people.googleapis.com',
-        urlLabel: 'Enable People API',
+        urlLabel: tx('Enable People API'),
       },
       {
-        label: 'Go to Credentials → "+ Create Credentials" → "OAuth client ID" → Application type: "Desktop app" → "Create". Copy the Client ID and Client Secret',
+        label: tx('Go to Credentials → "+ Create Credentials" → "OAuth client ID" → Application type: "Desktop app" → "Create". Copy the Client ID and Client Secret'),
         url: 'https://console.cloud.google.com/apis/credentials',
-        urlLabel: 'Open Credentials',
+        urlLabel: tx('Open Credentials'),
       },
       {
-        label: 'Paste the Client ID and Client Secret below',
+        label: tx('Paste the Client ID and Client Secret below'),
       },
     ],
     inputFields: [
@@ -422,16 +423,16 @@ export const SOURCE_CATALOG: ConnectorMeta[] = [
     icon: 'FileText',
     color: 'text-yellow-400',
     description: 'macOS Notes app',
-    unitLabel: 'notes',
+    unitLabel: tx('notes'),
     steps: [
       {
-        label: 'Open the Apple menu () → System Settings → Privacy & Security (in the left sidebar) → scroll down and click "Full Disk Access"',
+        label: tx('Open the Apple menu () → System Settings → Privacy & Security (in the left sidebar) → scroll down and click "Full Disk Access"'),
       },
       {
-        label: 'Click the "+" button at the bottom of the list. Navigate to Applications → Utilities → select "Terminal.app" (or iTerm2/Warp if you use those). If you\'re using the desktop app, also add "OpenJarvis.app" from Applications',
+        label: tx('Click the "+" button at the bottom of the list. Navigate to Applications → Utilities → select "Terminal.app" (or iTerm2/Warp if you use those). If you\'re using the desktop app, also add "OpenJarvis.app" from Applications'),
       },
       {
-        label: 'Toggle the switch ON next to each app you added. Close and reopen your terminal (or restart OpenJarvis). Apple Notes will be detected automatically — no credentials needed',
+        label: tx('Toggle the switch ON next to each app you added. Close and reopen your terminal (or restart OpenJarvis). Apple Notes will be detected automatically — no credentials needed'),
       },
     ],
   },
@@ -443,16 +444,16 @@ export const SOURCE_CATALOG: ConnectorMeta[] = [
     icon: 'Users',
     color: 'text-orange-400',
     description: 'macOS Contacts app',
-    unitLabel: 'contacts',
+    unitLabel: tx('contacts'),
     steps: [
       {
-        label: 'Open the Apple menu () → System Settings → Privacy & Security (in the left sidebar) → scroll down and click "Full Disk Access"',
+        label: tx('Open the Apple menu () → System Settings → Privacy & Security (in the left sidebar) → scroll down and click "Full Disk Access"'),
       },
       {
-        label: 'Click the "+" button at the bottom of the list. Navigate to Applications → Utilities → select "Terminal.app" (or iTerm2/Warp if you use those). If you\'re using the desktop app, also add "OpenJarvis.app" from Applications',
+        label: tx('Click the "+" button at the bottom of the list. Navigate to Applications → Utilities → select "Terminal.app" (or iTerm2/Warp if you use those). If you\'re using the desktop app, also add "OpenJarvis.app" from Applications'),
       },
       {
-        label: 'Toggle the switch ON next to each app you added. Close and reopen your terminal (or restart OpenJarvis). Apple Contacts will be detected automatically — no credentials needed',
+        label: tx('Toggle the switch ON next to each app you added. Close and reopen your terminal (or restart OpenJarvis). Apple Contacts will be detected automatically — no credentials needed'),
       },
     ],
   },
@@ -463,19 +464,19 @@ export const SOURCE_CATALOG: ConnectorMeta[] = [
     category: 'communication',
     icon: 'Mail',
     color: 'text-blue-400',
-    description: 'Email only via IMAP',
-    unitLabel: 'emails',
+    description: tx('Email only via IMAP'),
+    unitLabel: tx('emails'),
     steps: [
       {
-        label: 'Outlook.com and Exchange Online require OAuth. This connector uses password-based IMAP at outlook.office365.com and cannot connect to those accounts.',
+        label: tx('Outlook.com and Exchange Online require OAuth. This connector uses password-based IMAP at outlook.office365.com and cannot connect to those accounts.'),
       },
       {
-        label: 'Do not enter Azure app credentials. For other providers that support password-based IMAP, choose Email (IMAP).',
+        label: tx('Do not enter Azure app credentials. For other providers that support password-based IMAP, choose Email (IMAP).'),
       },
     ],
     inputFields: [
-      { name: 'email', placeholder: 'Email address', type: 'text' },
-      { name: 'password', placeholder: 'App password', type: 'password' },
+      { name: 'email', placeholder: tx('Email address'), type: 'text' },
+      { name: 'password', placeholder: tx('App password'), type: 'password' },
     ],
   },
   {
@@ -485,23 +486,23 @@ export const SOURCE_CATALOG: ConnectorMeta[] = [
     category: 'documents',
     icon: 'FolderOpen',
     color: 'text-blue-300',
-    description: 'Cloud file storage',
-    unitLabel: 'files',
+    description: tx('Cloud file storage'),
+    unitLabel: tx('files'),
     steps: [
       {
-        label: 'Go to the Dropbox App Console and click "Create app". Choose "Scoped access" → "Full Dropbox" → give it a name (e.g. "OpenJarvis") → click "Create app"',
+        label: tx('Go to the Dropbox App Console and click "Create app". Choose "Scoped access" → "Full Dropbox" → give it a name (e.g. "OpenJarvis") → click "Create app"'),
         url: 'https://www.dropbox.com/developers/apps/create',
-        urlLabel: 'Open Dropbox App Console',
+        urlLabel: tx('Open Dropbox App Console'),
       },
       {
-        label: 'Click the "Permissions" tab at the top. Check "files.metadata.read" and "files.content.read" → click "Submit" at the bottom to save',
+        label: tx('Click the "Permissions" tab at the top. Check "files.metadata.read" and "files.content.read" → click "Submit" at the bottom to save'),
       },
       {
-        label: 'Go back to the "Settings" tab. Under "OAuth 2", find "Generated access token" and click "Generate". Copy the token and paste it below',
+        label: tx('Go back to the "Settings" tab. Under "OAuth 2", find "Generated access token" and click "Generate". Copy the token and paste it below'),
       },
     ],
     inputFields: [
-      { name: 'token', placeholder: 'Access token (sl.u...)', type: 'password' },
+      { name: 'token', placeholder: tx('Access token (sl.u...)'), type: 'password' },
     ],
   },
   {
@@ -511,23 +512,23 @@ export const SOURCE_CATALOG: ConnectorMeta[] = [
     category: 'communication',
     icon: 'MessageSquare',
     color: 'text-green-400',
-    description: 'WhatsApp messages (Meta Cloud API)',
-    unitLabel: 'messages',
+    description: tx('WhatsApp messages (Meta Cloud API)'),
+    unitLabel: tx('messages'),
     steps: [
       {
-        label: 'Go to Meta for Developers → click "Create App" → choose "Business" type → fill in your app details and click "Create App"',
+        label: tx('Go to Meta for Developers → click "Create App" → choose "Business" type → fill in your app details and click "Create App"'),
         url: 'https://developers.facebook.com/apps/',
-        urlLabel: 'Open Meta Developer Portal',
+        urlLabel: tx('Open Meta Developer Portal'),
       },
       {
-        label: 'On the app dashboard, find "WhatsApp" and click "Set up". Follow the prompts to add a WhatsApp test number. Go to "API Setup" and copy the temporary access token',
+        label: tx('On the app dashboard, find "WhatsApp" and click "Set up". Follow the prompts to add a WhatsApp test number. Go to "API Setup" and copy the temporary access token'),
       },
       {
-        label: 'Copy your "Phone Number ID" (shown on the API Setup page) and the access token. Paste them below separated by a colon — e.g. 123456789:EAABx...',
+        label: tx('Copy your "Phone Number ID" (shown on the API Setup page) and the access token. Paste them below separated by a colon — e.g. 123456789:EAABx...'),
       },
     ],
     inputFields: [
-      { name: 'token', placeholder: 'Phone Number ID:Access Token', type: 'password' },
+      { name: 'token', placeholder: tx('Phone Number ID:Access Token'), type: 'password' },
     ],
   },
 ];

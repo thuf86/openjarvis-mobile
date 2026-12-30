@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { GitBranch, Clock, ChevronRight, ChevronDown } from 'lucide-react';
-import { getBase, authHeaders } from '../../lib/api';
+import { apiFetch } from '../../lib/api';
+import { tx } from '../../lib/i18n';
 
 interface TraceStepData {
   model?: string;
@@ -60,10 +61,10 @@ function TraceCard({ trace, isActive, onClick }: { trace: TraceSummary; isActive
       onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = 'transparent'; }}
     >
       <div className="text-sm truncate mb-1" style={{ color: 'var(--color-text)' }}>
-        {trace.query || 'Untitled query'}
+        {trace.query || tx('Untitled query')}
       </div>
       <div className="flex items-center gap-2 text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>
-        <span>{trace.steps.length} steps</span>
+        <span>{trace.steps.length} {tx('steps')}</span>
         <span>&middot;</span>
         <span>{totalMs.toFixed(0)}ms</span>
         <span>&middot;</span>
@@ -125,14 +126,13 @@ export function TraceDebugger() {
 
   const fetchTraces = useCallback(async () => {
     try {
-      const base = getBase();
-      const res = await fetch(`${base}/v1/traces?limit=50`, { headers: authHeaders() });
+      const res = await apiFetch('/v1/traces?limit=50');
       if (!res.ok) throw new Error();
       const data = await res.json();
       setTraces(data.traces || []);
       setError(null);
     } catch {
-      setError('Cannot load traces');
+      setError(tx('Cannot load traces'));
     }
   }, []);
 
@@ -147,7 +147,7 @@ export function TraceDebugger() {
       <div className="hud-panel p-6">
         <h3 className="hud-label flex items-center gap-2 mb-4">
           <GitBranch size={12} style={{ color: 'var(--color-accent)' }} />
-          Trace Debugger
+          {tx('Trace Debugger')}
         </h3>
         <div className="h-48 flex items-center justify-center text-sm" style={{ color: 'var(--color-text-tertiary)' }}>
           <span className="hud-mono">{error}</span>
@@ -160,12 +160,12 @@ export function TraceDebugger() {
     <div className="hud-panel p-6">
       <h3 className="hud-label flex items-center gap-2 mb-4">
         <GitBranch size={12} style={{ color: 'var(--color-accent)' }} />
-        Trace Debugger
+        {tx('Trace Debugger')}
       </h3>
 
       {traces.length === 0 ? (
         <div className="h-48 flex items-center justify-center text-sm" style={{ color: 'var(--color-text-tertiary)' }}>
-          No traces yet. Start making queries to see them here.
+          {tx('No traces yet. Start making queries to see them here.')}
         </div>
       ) : (
         <div className="flex gap-4 h-80">
@@ -194,7 +194,7 @@ export function TraceDebugger() {
               </div>
             ) : (
               <div className="h-full flex items-center justify-center text-sm" style={{ color: 'var(--color-text-tertiary)' }}>
-                Select a trace to view details
+                {tx('Select a trace to view details')}
               </div>
             )}
           </div>

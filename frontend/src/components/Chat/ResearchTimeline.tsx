@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import type { ResearchSearchTrace, TimeRange } from '../../types';
+import { tx } from '../../lib/i18n';
 
 interface Props {
   traces: ResearchSearchTrace[];
@@ -25,17 +26,17 @@ function formatTimeRange(tr: TimeRange | string | undefined): string | null {
   const start = tr.start ? fmtDate(tr.start) : null;
   const end = tr.end ? fmtDate(tr.end) : null;
   if (start && end) return start === end ? start : `${start} – ${end}`;
-  if (start) return `after ${start}`;
-  if (end) return `before ${end}`;
+  if (start) return tx('after {0}', start);
+  if (end) return tx('before {0}', end);
   return null;
 }
 
 function summarizeTraces(traces: ResearchSearchTrace[]): string {
   const n = traces.length;
   const hits = traces.reduce((s, t) => s + (t.numHits ?? 0), 0);
-  const searchLabel = `${n} ${n === 1 ? 'search' : 'searches'}`;
+  const searchLabel = n === 1 ? tx('1 search') : tx('{0} searches', n);
   if (hits === 0) return searchLabel;
-  return `${searchLabel} · ${hits} ${hits === 1 ? 'result' : 'results'}`;
+  return `${searchLabel} · ${hits === 1 ? tx('1 result') : tx('{0} results', hits)}`;
 }
 
 function StatusLine({ text }: { text: string }) {
@@ -61,9 +62,9 @@ function TimelineStep({
   const pending = trace.status === 'pending';
   const active = pending && isLive;
   const meta: string[] = [];
-  if (trace.person) meta.push(`person: ${trace.person}`);
+  if (trace.person) meta.push(tx('person: {0}', trace.person));
   const formattedTime = formatTimeRange(trace.timeRange);
-  if (formattedTime) meta.push(`time: ${formattedTime}`);
+  if (formattedTime) meta.push(tx('time: {0}', formattedTime));
 
   return (
     <div className="relative pl-4">
@@ -87,7 +88,7 @@ function TimelineStep({
           color: active ? 'var(--color-accent)' : 'var(--color-text-tertiary)',
         }}
       >
-        Search {index}
+        {tx('Search')} {index}
       </div>
 
       <div
@@ -121,7 +122,7 @@ function TimelineStep({
           className="text-[11px] mt-1"
           style={{ color: 'var(--color-text-tertiary)' }}
         >
-          {trace.numHits} {trace.numHits === 1 ? 'result' : 'results'}
+          {trace.numHits === 1 ? tx('1 result') : tx('{0} results', trace.numHits ?? 0)}
         </div>
       ) : null}
 
@@ -171,7 +172,7 @@ export function ResearchTimeline({ traces, isLive, hasContent }: Props) {
               boxShadow: '0 0 0 3px var(--color-accent-subtle)',
             }}
           />
-          <StatusLine text="Analyzing query" />
+          <StatusLine text={tx('Analyzing query')} />
         </div>
       </div>
     );
@@ -192,7 +193,7 @@ export function ResearchTimeline({ traces, isLive, hasContent }: Props) {
           border: 'none',
           padding: 0,
         }}
-        title={expanded ? 'Collapse search trace' : 'Expand search trace'}
+        title={expanded ? tx('Collapse search trace') : tx('Expand search trace')}
       >
         <span>{summary}</span>
         <Chevron size={12} />
@@ -225,7 +226,7 @@ export function ResearchTimeline({ traces, isLive, hasContent }: Props) {
                     boxShadow: '0 0 0 3px var(--color-accent-subtle)',
                   }}
                 />
-                <StatusLine text="Synthesizing findings" />
+                <StatusLine text={tx('Synthesizing findings')} />
               </div>
             )}
           </div>

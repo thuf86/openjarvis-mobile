@@ -1,6 +1,8 @@
 import type { ResearchEvent, SSEEvent } from '../types';
-import { getBase, authHeaders } from './api';
+import { apiFetch, getBase, authHeaders } from './api';
+import { isDeviceModel, streamDeviceChat } from './mobile/local-ai';
 import { timeZoneHeaders } from './timezone';
+import { tx } from './i18n';
 
 export interface ChatRequest {
   model: string;
@@ -14,16 +16,19 @@ export async function* streamChat(
   request: ChatRequest,
   signal?: AbortSignal,
 ): AsyncGenerator<SSEEvent> {
-  const base = getBase();
-  const response = await fetch(`${base}/v1/chat/completions`, {
+  if (isDeviceModel(request.model)) {
+    yield* streamDeviceChat(request, signal);
+    return;
+  }
+  const response = await apiFetch('/v1/chat/completions', {
     method: 'POST',
-    headers: authHeaders({ 'Content-Type': 'application/json', ...timeZoneHeaders() }),
+    headers: { 'Content-Type': 'application/json', ...timeZoneHeaders() },
     body: JSON.stringify(request),
     signal,
   });
 
   if (!response.ok) {
-    throw new Error(`Chat request failed: ${response.status}`);
+    throw new Error(tx('Chat request failed: {0}', response.status));
   }
 
   const reader = response.body!.getReader();
@@ -75,7 +80,7 @@ export async function* streamResearch(
   });
 
   if (!response.ok) {
-    throw new Error(`Research request failed: ${response.status}`);
+    throw new Error(tx('Research request failed: {0}', response.status));
   }
 
   const reader = response.body!.getReader();

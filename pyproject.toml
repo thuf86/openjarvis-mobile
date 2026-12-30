@@ -105,6 +105,8 @@ server = [
     "uvicorn>=0.30",
     "pydantic>=2.0",
     "python-multipart>=0.0.9",
+    # QR code printed by `jarvis mobile`.
+    "segno>=1.6",
     # Document parsing for the upload endpoint (.pdf, .docx).
     "pdfplumber>=0.10",
     "python-docx>=1.1",

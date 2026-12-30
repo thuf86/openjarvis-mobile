@@ -1,5 +1,8 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { transcribeAudio, fetchSpeechHealth } from '../lib/api';
+import { tx } from '../lib/i18n';
+import { isMobileApp } from '../lib/mobile/platform';
+import { canDictate, dictate } from '../lib/mobile/voice';
 
 export type SpeechState = 'idle' | 'recording' | 'transcribing';
 
@@ -13,16 +16,30 @@ export function useSpeech() {
 
   // Check if speech backend is available on mount
   useEffect(() => {
+    if (isMobileApp()) {
+      void canDictate().then(setAvailable);
+      return;
+    }
     fetchSpeechHealth()
       .then((health) => setAvailable(health.available))
       .catch(() => setAvailable(false));
   }, []);
 
-  const startRecording = useCallback(async (): Promise<void> => {
+  /** In the phone app this resolves to the dictated text. */
+  const startRecording = useCallback(async (): Promise<string | void> => {
     setError(null);
 
+    if (isMobileApp()) {
+      try {
+        return await dictate();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : tx('Transcription failed'));
+        return;
+      }
+    }
+
     if (!navigator.mediaDevices?.getUserMedia) {
-      setError('Microphone not supported in this browser');
+      setError(tx('Microphone not supported in this browser'));
       return;
     }
 
@@ -41,7 +58,7 @@ export function useSpeech() {
       mediaRecorderRef.current = recorder;
       setState('recording');
     } catch (err) {
-      setError('Microphone access denied');
+      setError(tx('Microphone access denied'));
       setState('idle');
     }
   }, []);
@@ -50,7 +67,7 @@ export function useSpeech() {
     return new Promise((resolve, reject) => {
       const recorder = mediaRecorderRef.current;
       if (!recorder || recorder.state !== 'recording') {
-        reject(new Error('Not recording'));
+        reject(new Error(tx('Not recording')));
         return;
       }
 
@@ -70,7 +87,7 @@ export function useSpeech() {
           resolve(result.text);
         } catch (err) {
           setState('idle');
-          const msg = err instanceof Error ? err.message : 'Transcription failed';
+          const msg = err instanceof Error ? err.message : tx('Transcription failed');
           setError(msg);
           reject(err);
         }

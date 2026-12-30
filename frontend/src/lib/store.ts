@@ -17,6 +17,7 @@ import type {
 import type { ManagedAgent } from './api';
 import { isEmbedOnlyModel } from './model-capabilities';
 import { serializeToolCallArguments } from './tool-call';
+import { isMobileApp, isSmallScreen } from './mobile/platform';
 
 export interface CachedConnector {
   connector_id: string;
@@ -122,8 +123,9 @@ function loadSettings(): Settings {
     defaultAgent: '',
     temperature: 0.7,
     maxTokens: 4096,
-    speechEnabled: false,
-    voiceOutputEnabled: false,
+    // The phone has its own dictation and voices, so both work out of the box.
+    speechEnabled: isMobileApp(),
+    voiceOutputEnabled: isMobileApp(),
     voiceAutoplay: false,
     timeZone: '',
   };
@@ -167,6 +169,9 @@ interface AppState {
 
   // Settings
   settings: Settings;
+
+  // Whether the OpenJarvis server answers; null until the first check.
+  apiReachable: boolean | null;
 
   // Command palette
   commandPaletteOpen: boolean;
@@ -228,6 +233,7 @@ interface AppState {
   updateSettings: (partial: Partial<Settings>) => void;
 
   // Actions: UI
+  setApiReachable: (reachable: boolean) => void;
   setCommandPaletteOpen: (open: boolean) => void;
   toggleSidebar: () => void;
   setSidebarOpen: (open: boolean) => void;
@@ -291,9 +297,11 @@ export const useAppStore = create<AppState>((set, get) => {
 
     settings: loadSettings(),
 
+    apiReachable: null,
     commandPaletteOpen: false,
-    sidebarOpen: true,
-    systemPanelOpen: true,
+    // On a phone both would cover the conversation.
+    sidebarOpen: !isSmallScreen(),
+    systemPanelOpen: !isSmallScreen(),
 
     optInEnabled: localStorage.getItem(OPTIN_KEY) === 'true',
     optInDisplayName: localStorage.getItem(OPTIN_NAME_KEY) || '',
@@ -553,6 +561,7 @@ export const useAppStore = create<AppState>((set, get) => {
 
     // ── UI ──────────────────────────────────────────────────────────
 
+    setApiReachable: (reachable: boolean) => set({ apiReachable: reachable }),
     setCommandPaletteOpen: (open: boolean) => set({ commandPaletteOpen: open }),
     toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
     setSidebarOpen: (open: boolean) => set({ sidebarOpen: open }),

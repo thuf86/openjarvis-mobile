@@ -3,6 +3,7 @@ import { Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
 import { getSyncStatus } from '../../lib/connectors-api';
 import { SOURCE_CATALOG } from '../../types/connectors';
 import type { SyncStatus } from '../../types/connectors';
+import { tx } from '../../lib/i18n';
 
 // ---------------------------------------------------------------------------
 // ProgressRow
@@ -53,10 +54,10 @@ function ProgressRow({
               : isDone
                 ? `${status!.items_synced} items`
                 : status?.state === 'paused'
-                  ? 'Paused'
+                  ? tx('Paused')
                   : status?.state === 'error'
-                    ? 'Error'
-                    : 'Starting...'}
+                    ? tx('Error')
+                    : tx('Starting...')}
           </span>
         </div>
       </div>
@@ -132,12 +133,12 @@ export function IngestDashboard({
       {/* Header */}
       <div className="mb-6">
         <h2 className="text-xl font-bold mb-1" style={{ color: 'var(--color-text)' }}>
-          {allDone ? 'Sync complete' : 'Syncing your data...'}
+          {allDone ? tx('Sync complete') : tx('Syncing your data...')}
         </h2>
         <p className="text-sm" style={{ color: 'var(--color-text-secondary)' }}>
           {allDone
-            ? `Indexed ${totalSynced} items across ${connectedIds.length} source${connectedIds.length !== 1 ? 's' : ''}.`
-            : 'This may take a few minutes depending on your data volume.'}
+            ? tx('Indexed {0} items across {1} source{2}.', totalSynced, connectedIds.length, connectedIds.length !== 1 ? 's' : '')
+            : tx('This may take a few minutes depending on your data volume.')}
         </p>
       </div>
 
@@ -166,11 +167,11 @@ export function IngestDashboard({
           }}
         >
           {!allDone && <Loader2 size={16} className="animate-spin" />}
-          Start Researching →
+          {tx('Start Researching →')}
         </button>
         {!allDone && (
           <p className="text-center text-xs mt-2" style={{ color: 'var(--color-text-tertiary)' }}>
-            Sync will continue in the background
+            {tx('Sync will continue in the background')}
           </p>
         )}
       </div>

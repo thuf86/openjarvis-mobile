@@ -8,6 +8,11 @@ import { GetStartedPage } from './pages/GetStartedPage';
 import { AgentsPage } from './pages/AgentsPage';
 import { DataSourcesPage } from './pages/DataSourcesPage';
 import { LogsPage } from './pages/LogsPage';
+import { ConnectPage } from './pages/ConnectPage';
+import { DeviceModelsPage } from './pages/DeviceModelsPage';
+import { Welcome } from './components/Mobile/Welcome';
+import { isMobileApp } from './lib/mobile/platform';
+import { useAppShell } from './lib/mobile/useAppShell';
 import { CommandPalette } from './components/CommandPalette';
 import { SetupScreen } from './components/SetupScreen';
 import { Toaster } from './components/ui/sonner';
@@ -29,6 +34,7 @@ export default function App() {
       track('setup_completed', { preset: 'default' });
     }
   }, []);
+  useAppShell();
   const prevModelRef = useRef<string>('');
   const setModels = useAppStore((s) => s.setModels);
   const setModelsLoading = useAppStore((s) => s.setModelsLoading);
@@ -129,7 +135,8 @@ export default function App() {
 
   // Wait for desktop setup before fetching identity or marking the dialog seen.
   useEffect(() => offerAnalyticsChoice({
-    ready: setupDone,
+    // The phone app never opens the leaderboard dialog by itself.
+    ready: setupDone && !isMobileApp(),
     sharingModalSeen: optInModalSeen,
     open: () => setOptInModalOpen(true),
     markSharingModalSeen: markOptInModalSeen,
@@ -200,9 +207,12 @@ export default function App() {
           <Route path="data-sources" element={<DataSourcesPage />} />
           <Route path="agents" element={<AgentsPage />} />
           <Route path="logs" element={<LogsPage />} />
+          {isMobileApp() && <Route path="connect" element={<ConnectPage />} />}
+          {isMobileApp() && <Route path="device-models" element={<DeviceModelsPage />} />}
         </Route>
       </Routes>
-      <Toaster position="bottom-right" />
+      {isMobileApp() && <Welcome />}
+      <Toaster position={isMobileApp() ? 'top-center' : 'bottom-right'} offset={isMobileApp() ? 'calc(var(--safe-top) + 56px)' : undefined} mobileOffset={isMobileApp() ? { top: 'calc(var(--safe-top) + 56px)' } : undefined} />
       {commandPaletteOpen && <CommandPalette />}
       {optInModalOpen && (
         <OptInModal onClose={() => setOptInModalOpen(false)} />

@@ -1,5 +1,5 @@
 import path from 'path';
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -13,7 +13,9 @@ const apiTarget = process.env.OPENJARVIS_VITE_PROXY_TARGET
   || process.env.VITE_API_URL
   || 'http://localhost:8000';
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  // Tests assert on the English source strings; the app defaults to pt-BR.
+  test: { env: { VITE_DEFAULT_LANGUAGE: 'en' } },
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, './src'),
@@ -22,12 +24,15 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
-    VitePWA({
+    // The phone app is already installed; a service worker would only serve
+    // stale files after an update.
+    mode !== 'mobile' && VitePWA({
       registerType: 'autoUpdate',
       manifest: {
         name: 'OpenJarvis',
         short_name: 'Jarvis',
-        description: 'On-device AI assistant',
+        description: 'Assistente de IA no seu aparelho',
+        lang: 'pt-BR',
         theme_color: '#161618',
         background_color: '#161618',
         display: 'standalone',
@@ -79,4 +84,4 @@ export default defineConfig({
       '/api': apiTarget,
     },
   },
-});
+}));

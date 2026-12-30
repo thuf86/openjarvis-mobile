@@ -2,6 +2,9 @@ import type { ModelInfo, SavingsData, ServerInfo } from '../types';
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from './supabase';
 import { serializeToolCallArguments } from './tool-call';
 import { timeZoneHeaders } from './timezone';
+import { tx } from './i18n';
+import { isMobileApp } from './mobile/platform';
+import { isDeviceModel, listDeviceModels } from './mobile/local-ai';
 
 // ---------------------------------------------------------------------------
 // Supabase config
@@ -24,19 +27,19 @@ export async function getCloudKeyStatus(): Promise<CloudKeyStatus> {
     const rows = await invoke<Array<{ key: string; set: boolean }>>('get_cloud_key_status');
     return Object.fromEntries(rows.map((row) => [row.key, row.set]));
   } catch (e: any) {
-    throw new Error(e?.message ?? e ?? 'Failed to read cloud key status');
+    throw new Error(e?.message ?? e ?? tx('Failed to read cloud key status'));
   }
 }
 
 export async function saveCloudKey(keyName: string, keyValue: string): Promise<void> {
   if (!isTauri()) {
-    throw new Error('Cloud API keys can be saved in the desktop app only.');
+    throw new Error(tx('Cloud API keys can be saved in the desktop app only.'));
   }
   try {
     const { invoke } = await import('@tauri-apps/api/core');
     await invoke('save_cloud_key', { keyName, keyValue });
   } catch (e: any) {
-    throw new Error(e?.message ?? e ?? 'Failed to save cloud key');
+    throw new Error(e?.message ?? e ?? tx('Failed to save cloud key'));
   }
 }
 
@@ -114,7 +117,7 @@ export const authHeaders = (
 // Never forward that server's credentials to another origin or app prefix.
 const resolveApiUrl = (path: string): string => {
   if (path.startsWith('//') || path.includes('\\') || /[\u0000-\u001f\u007f]/.test(path) || path.trim() !== path) {
-    throw new Error('Invalid API request URL');
+    throw new Error(tx('Invalid API request URL'));
   }
   const base = getBase().replace(/\/+$/, '');
   const page = typeof window !== 'undefined' && window.location?.href
@@ -134,7 +137,7 @@ const resolveApiUrl = (path: string): string => {
     || boundary.username || boundary.password || boundary.search || boundary.hash
     || (prefix && (!insidePrefix(target.pathname) || !insidePrefix(decodedPath)))
   ) {
-    throw new Error('API request must stay on the configured server');
+    throw new Error(tx('API request must stay on the configured server'));
   }
   return url;
 };
@@ -143,6 +146,9 @@ export const apiFetch = async (
   path: string,
   init: RequestInit = {},
 ): Promise<Response> => {
+  // The phone app has no same-origin server: without a paired computer a
+  // relative URL would be answered by the app's own index.html.
+  if (isMobileApp() && !getBase()) throw new Error(tx('Connect the app to your computer first.'));
   const url = resolveApiUrl(path);
   const headers = authHeaders(
     (init.headers as Record<string, string> | undefined) ?? {},
@@ -183,23 +189,23 @@ export async function getSetupStatus(): Promise<SetupStatus | null> {
 
 /** Start desktop services after an inference source has been persisted. */
 export async function startBackend(): Promise<void> {
-  if (!isTauri()) throw new Error('The desktop backend is available in the desktop app only.');
+  if (!isTauri()) throw new Error(tx('The desktop backend is available in the desktop app only.'));
   try {
     const { invoke } = await import('@tauri-apps/api/core');
     await invoke<void>('start_backend');
   } catch (e: any) {
-    throw new Error(e?.message ?? e ?? 'Failed to start the desktop backend');
+    throw new Error(e?.message ?? e ?? tx('Failed to start the desktop backend'));
   }
 }
 
 /** Stop an in-flight setup and return the desktop to its inert source chooser. */
 export async function resetInferenceSource(): Promise<void> {
-  if (!isTauri()) throw new Error('Inference setup recovery is available in the desktop app only.');
+  if (!isTauri()) throw new Error(tx('Inference setup recovery is available in the desktop app only.'));
   try {
     const { invoke } = await import('@tauri-apps/api/core');
     await invoke<void>('reset_inference_source');
   } catch (e: any) {
-    throw new Error(e?.message ?? e ?? 'Failed to reset inference setup');
+    throw new Error(e?.message ?? e ?? tx('Failed to reset inference setup'));
   }
 }
 
@@ -216,15 +222,24 @@ export async function fetchModels(): Promise<ModelInfo[]> {
       // Fall through to fetch
     }
   }
+  if (isMobileApp()) {
+    // Models on the phone stay available when the computer is off.
+    const [remote, device] = await Promise.all([fetchServerModels().catch(() => []), listDeviceModels()]);
+    return [...remote, ...device];
+  }
+  return fetchServerModels();
+}
+
+async function fetchServerModels(): Promise<ModelInfo[]> {
   const res = await apiFetch(`/v1/models`);
-  if (!res.ok) throw new Error(`Failed to fetch models: ${res.status}`);
+  if (!res.ok) throw new Error(tx('Failed to fetch models: {0}', res.status));
   const data = await res.json();
   return data.data || [];
 }
 
 export async function fetchRecommendedModel(): Promise<{ model: string; reason: string }> {
   const res = await apiFetch(`/v1/recommended-model`);
-  if (!res.ok) return { model: '', reason: 'Failed to fetch' };
+  if (!res.ok) return { model: '', reason: tx('Failed to fetch') };
   return res.json();
 }
 
@@ -237,7 +252,7 @@ export async function pullModel(modelName: string): Promise<void> {
       await invoke('pull_ollama_model', { modelName });
       return;
     } catch (e: any) {
-      throw new Error(e?.message || e || 'Download failed');
+      throw new Error(e?.message || e || tx('Download failed'));
     }
   }
   const res = await apiFetch(`/v1/models/pull`, {
@@ -247,7 +262,7 @@ export async function pullModel(modelName: string): Promise<void> {
   });
   if (!res.ok) {
     const detail = await res.text().catch(() => res.statusText);
-    throw new Error(`Failed to pull model: ${detail}`);
+    throw new Error(tx('Failed to pull model: {0}', detail));
   }
 }
 
@@ -258,7 +273,7 @@ export async function deleteModel(modelName: string): Promise<void> {
       await invoke('delete_ollama_model', { modelName });
       return;
     } catch (e: any) {
-      throw new Error(e?.message || e || 'Delete failed');
+      throw new Error(e?.message || e || tx('Delete failed'));
     }
   }
   const res = await apiFetch(`/v1/models/${encodeURIComponent(modelName)}`, {
@@ -266,13 +281,16 @@ export async function deleteModel(modelName: string): Promise<void> {
   });
   if (!res.ok) {
     const detail = await res.text().catch(() => res.statusText);
-    throw new Error(`Failed to delete model: ${detail}`);
+    throw new Error(tx('Failed to delete model: {0}', detail));
   }
 }
 
 const _CLOUD_PREFIXES = ['gpt-', 'o1-', 'o3-', 'o4-', 'claude-', 'gemini-', 'openrouter/'];
 
 export async function preloadModel(modelName: string, owner?: string): Promise<void> {
+  // The phone cannot reach the computer's Ollama port; the server loads the
+  // model on the first message instead. Device models load the same way.
+  if (isMobileApp() || isDeviceModel(modelName)) return;
   // Cloud models don't need Ollama preloading
   if (owner === 'litellm' || _CLOUD_PREFIXES.some(p => modelName.startsWith(p))) {
     return;
@@ -286,22 +304,22 @@ export async function preloadModel(modelName: string, owner?: string): Promise<v
       body: JSON.stringify({ model: modelName, prompt: '', keep_alive: '5m' }),
       signal: AbortSignal.timeout(120_000),
     });
-    if (!res.ok) throw new Error(`Preload failed: ${res.status}`);
+    if (!res.ok) throw new Error(tx('Preload failed: {0}', res.status));
   } catch (e: any) {
-    if (e.name === 'TimeoutError') throw new Error('Model load timed out (120s)');
+    if (e.name === 'TimeoutError') throw new Error(tx('Model load timed out (120s)'));
     throw e;
   }
 }
 
 export async function fetchSavings(): Promise<SavingsData> {
   const res = await apiFetch(`/v1/savings`);
-  if (!res.ok) throw new Error(`Failed to fetch savings: ${res.status}`);
+  if (!res.ok) throw new Error(tx('Failed to fetch savings: {0}', res.status));
   return res.json();
 }
 
 export async function fetchServerInfo(): Promise<ServerInfo> {
   const res = await apiFetch(`/v1/info`);
-  if (!res.ok) throw new Error(`Failed to fetch server info: ${res.status}`);
+  if (!res.ok) throw new Error(tx('Failed to fetch server info: {0}', res.status));
   return res.json();
 }
 
@@ -336,6 +354,7 @@ export async function checkHealth(): Promise<boolean> {
   // Probe the configured API base first; the relative fallback supports
   // production deployments where both are served from one origin.
   const base = getBase().replace(/\/+$/, '');
+  if (isMobileApp()) return !!base && probe(`${base}/health`);
   if (base && await probe(`${base}/health`)) return true;
   if (await probe('/health')) return true;
   if (base && await probe(`${base}/v1/connectors`)) return true;
@@ -349,7 +368,7 @@ export async function fetchEnergy(): Promise<unknown> {
     } catch {}
   }
   const res = await apiFetch(`/v1/telemetry/energy`);
-  if (!res.ok) throw new Error(`Failed: ${res.status}`);
+  if (!res.ok) throw new Error(tx('Failed: {0}', res.status));
   return res.json();
 }
 
@@ -360,7 +379,7 @@ export async function fetchTelemetry(): Promise<unknown> {
     } catch {}
   }
   const res = await apiFetch(`/v1/telemetry/stats`);
-  if (!res.ok) throw new Error(`Failed: ${res.status}`);
+  if (!res.ok) throw new Error(tx('Failed: {0}', res.status));
   return res.json();
 }
 
@@ -371,7 +390,7 @@ export async function fetchTraces(limit: number = 50): Promise<unknown> {
     } catch {}
   }
   const res = await apiFetch(`/v1/traces?limit=${limit}`);
-  if (!res.ok) throw new Error(`Failed: ${res.status}`);
+  if (!res.ok) throw new Error(tx('Failed: {0}', res.status));
   return res.json();
 }
 
@@ -409,7 +428,7 @@ export async function transcribeAudio(
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      throw new Error(msg || 'Transcription failed');
+      throw new Error(msg || tx('Transcription failed'));
     }
   }
   const formData = new FormData();
@@ -428,7 +447,7 @@ export async function transcribeAudio(
     } catch {
       // Keep the status-only message below when the body is not JSON.
     }
-    throw new Error(detail || `Transcription failed: ${res.status}`);
+    throw new Error(detail || tx('Transcription failed: {0}', res.status));
   }
   return res.json();
 }
@@ -459,7 +478,7 @@ export async function synthesizeSpeech(
     } catch {
       // Keep the status-only message below when the body is not JSON.
     }
-    throw new Error(detail || `Speech synthesis failed: ${res.status}`);
+    throw new Error(detail || tx('Speech synthesis failed: {0}', res.status));
   }
   return res.blob();
 }
@@ -565,14 +584,14 @@ export interface AgentMessage {
 
 export async function fetchManagedAgents(): Promise<ManagedAgent[]> {
   const res = await apiFetch(`/v1/managed-agents`);
-  if (!res.ok) throw new Error(`Failed: ${res.status}`);
+  if (!res.ok) throw new Error(tx('Failed: {0}', res.status));
   const data = await res.json();
   return data.agents || [];
 }
 
 export async function fetchManagedAgent(agentId: string): Promise<ManagedAgent> {
   const res = await apiFetch(`/v1/managed-agents/${agentId}`);
-  if (!res.ok) throw new Error(`Failed: ${res.status}`);
+  if (!res.ok) throw new Error(tx('Failed: {0}', res.status));
   return res.json();
 }
 
@@ -587,7 +606,7 @@ export async function createManagedAgent(body: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error(`Failed: ${res.status}`);
+  if (!res.ok) throw new Error(tx('Failed: {0}', res.status));
   return res.json();
 }
 
@@ -600,28 +619,28 @@ export async function updateManagedAgent(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error(`Failed: ${res.status}`);
+  if (!res.ok) throw new Error(tx('Failed: {0}', res.status));
   return res.json();
 }
 
 export async function deleteManagedAgent(agentId: string): Promise<void> {
   const res = await apiFetch(`/v1/managed-agents/${agentId}`, { method: 'DELETE' });
-  if (!res.ok) throw new Error(`Failed: ${res.status}`);
+  if (!res.ok) throw new Error(tx('Failed: {0}', res.status));
 }
 
 export async function pauseManagedAgent(agentId: string): Promise<void> {
   const res = await apiFetch(`/v1/managed-agents/${agentId}/pause`, { method: 'POST' });
-  if (!res.ok) throw new Error(`Failed: ${res.status}`);
+  if (!res.ok) throw new Error(tx('Failed: {0}', res.status));
 }
 
 export async function resumeManagedAgent(agentId: string): Promise<void> {
   const res = await apiFetch(`/v1/managed-agents/${agentId}/resume`, { method: 'POST' });
-  if (!res.ok) throw new Error(`Failed: ${res.status}`);
+  if (!res.ok) throw new Error(tx('Failed: {0}', res.status));
 }
 
 export async function fetchAgentTasks(agentId: string): Promise<AgentTask[]> {
   const res = await apiFetch(`/v1/managed-agents/${agentId}/tasks`);
-  if (!res.ok) throw new Error(`Failed: ${res.status}`);
+  if (!res.ok) throw new Error(tx('Failed: {0}', res.status));
   const data = await res.json();
   return data.tasks || [];
 }
@@ -632,13 +651,13 @@ export async function createAgentTask(agentId: string, description: string): Pro
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ description }),
   });
-  if (!res.ok) throw new Error(`Failed: ${res.status}`);
+  if (!res.ok) throw new Error(tx('Failed: {0}', res.status));
   return res.json();
 }
 
 export async function fetchAgentChannels(agentId: string): Promise<ChannelBinding[]> {
   const res = await apiFetch(`/v1/managed-agents/${agentId}/channels`);
-  if (!res.ok) throw new Error(`Failed: ${res.status}`);
+  if (!res.ok) throw new Error(tx('Failed: {0}', res.status));
   const data = await res.json();
   return data.bindings || [];
 }
@@ -657,7 +676,7 @@ export async function bindAgentChannel(
       routing_mode: 'dedicated',
     }),
   });
-  if (!res.ok) throw new Error(`Failed: ${res.status}`);
+  if (!res.ok) throw new Error(tx('Failed: {0}', res.status));
   return res.json();
 }
 
@@ -668,7 +687,7 @@ export async function unbindAgentChannel(
   const res = await apiFetch(`/v1/managed-agents/${agentId}/channels/${bindingId}`, {
     method: 'DELETE',
   });
-  if (!res.ok) throw new Error(`Failed: ${res.status}`);
+  if (!res.ok) throw new Error(tx('Failed: {0}', res.status));
 }
 
 // -- SendBlue auto-setup helpers ------------------------------------------
@@ -684,7 +703,7 @@ export async function sendblueVerify(
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(err.detail || `Verification failed: ${res.status}`);
+    throw new Error(err.detail || tx('Verification failed: {0}', res.status));
   }
   return res.json();
 }
@@ -705,7 +724,7 @@ export async function sendblueRegisterWebhook(
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(err.detail || `Webhook registration failed: ${res.status}`);
+    throw new Error(err.detail || tx('Webhook registration failed: {0}', res.status));
   }
   return res.json();
 }
@@ -728,7 +747,7 @@ export async function sendblueTest(
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(err.detail || `Test message failed: ${res.status}`);
+    throw new Error(err.detail || tx('Test message failed: {0}', res.status));
   }
   return res.json();
 }
@@ -741,7 +760,7 @@ export async function sendblueHealth(): Promise<{ channel_connected: boolean; br
 
 export async function fetchTemplates(): Promise<AgentTemplate[]> {
   const res = await apiFetch(`/v1/templates`);
-  if (!res.ok) throw new Error(`Failed: ${res.status}`);
+  if (!res.ok) throw new Error(tx('Failed: {0}', res.status));
   const data = await res.json();
   return data.templates || [];
 }
@@ -753,7 +772,7 @@ export async function runManagedAgent(agentId: string): Promise<void> {
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(body.detail || `Failed: ${res.status}`);
+    throw new Error(body.detail || tx('Failed: {0}', res.status));
   }
 }
 
@@ -761,7 +780,7 @@ export async function recoverManagedAgent(agentId: string): Promise<{ recovered:
   const res = await apiFetch(`/v1/managed-agents/${agentId}/recover`, { method: 'POST' });
   if (!res.ok) {
     const body = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(body.detail || `Failed: ${res.status}`);
+    throw new Error(body.detail || tx('Failed: {0}', res.status));
   }
   return res.json();
 }
@@ -774,7 +793,7 @@ export async function fetchAgentState(agentId: string): Promise<{
   checkpoint: unknown;
 }> {
   const res = await apiFetch(`/v1/managed-agents/${agentId}/state`);
-  if (!res.ok) throw new Error(`Failed: ${res.status}`);
+  if (!res.ok) throw new Error(tx('Failed: {0}', res.status));
   return res.json();
 }
 
@@ -807,7 +826,7 @@ export async function sendAgentMessage(
     headers: { 'Content-Type': 'application/json', ...timeZoneHeaders() },
     body: JSON.stringify({ content, mode, stream: true }),
   });
-  if (!res.ok) throw new Error(`Failed: ${res.status}`);
+  if (!res.ok) throw new Error(tx('Failed: {0}', res.status));
 
   // If streaming, consume the SSE response so the agent runs
   const contentType = res.headers.get('content-type') || '';
@@ -922,20 +941,20 @@ export async function askAgent(agentId: string, content: string): Promise<AgentM
     headers: { 'Content-Type': 'application/json', ...timeZoneHeaders() },
     body: JSON.stringify({ content, mode: 'immediate', stream: false }),
   });
-  if (!res.ok) throw new Error(`Failed: ${res.status}`);
+  if (!res.ok) throw new Error(tx('Failed: {0}', res.status));
   return res.json();
 }
 
 export async function fetchAgentMessages(agentId: string): Promise<AgentMessage[]> {
   const res = await apiFetch(`/v1/managed-agents/${agentId}/messages`);
-  if (!res.ok) throw new Error(`Failed: ${res.status}`);
+  if (!res.ok) throw new Error(tx('Failed: {0}', res.status));
   const data = await res.json();
   return data.messages || [];
 }
 
 export async function fetchErrorAgents(): Promise<ManagedAgent[]> {
   const res = await apiFetch(`/v1/agents/errors`);
-  if (!res.ok) throw new Error(`Failed: ${res.status}`);
+  if (!res.ok) throw new Error(tx('Failed: {0}', res.status));
   const data = await res.json();
   return data.agents || [];
 }
@@ -975,7 +994,7 @@ export interface ToolInfo {
 
 export async function fetchAvailableTools(): Promise<ToolInfo[]> {
   const res = await apiFetch(`/v1/tools`);
-  if (!res.ok) throw new Error(`Failed: ${res.status}`);
+  if (!res.ok) throw new Error(tx('Failed: {0}', res.status));
   const data = await res.json();
   return data.tools || [];
 }
@@ -989,14 +1008,14 @@ export async function saveToolCredentials(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(credentials),
   });
-  if (!res.ok) throw new Error(`Failed: ${res.status}`);
+  if (!res.ok) throw new Error(tx('Failed: {0}', res.status));
 }
 
 export async function fetchToolCredentialStatus(
   toolName: string,
 ): Promise<Record<string, boolean>> {
   const res = await apiFetch(`/v1/tools/${toolName}/credentials/status`);
-  if (!res.ok) throw new Error(`Failed: ${res.status}`);
+  if (!res.ok) throw new Error(tx('Failed: {0}', res.status));
   return await res.json();
 }
 
@@ -1008,7 +1027,7 @@ export async function deleteToolCredential(
     `/v1/tools/${encodeURIComponent(toolName)}/credentials/${encodeURIComponent(keyName)}`,
     { method: 'DELETE' },
   );
-  if (!res.ok) throw new Error(`Failed: ${res.status}`);
+  if (!res.ok) throw new Error(tx('Failed: {0}', res.status));
 }
 
 export interface AgentTraceDetail {
@@ -1028,26 +1047,26 @@ export interface AgentTraceDetail {
 
 export async function fetchLearningLog(agentId: string): Promise<LearningLogEntry[]> {
   const res = await apiFetch(`/v1/managed-agents/${agentId}/learning`);
-  if (!res.ok) throw new Error(`Failed: ${res.status}`);
+  if (!res.ok) throw new Error(tx('Failed: {0}', res.status));
   const data = await res.json();
   return data.learning_log || [];
 }
 
 export async function triggerLearning(agentId: string): Promise<void> {
   const res = await apiFetch(`/v1/managed-agents/${agentId}/learning/run`, { method: 'POST' });
-  if (!res.ok) throw new Error(`Failed: ${res.status}`);
+  if (!res.ok) throw new Error(tx('Failed: {0}', res.status));
 }
 
 export async function fetchAgentTraces(agentId: string, limit = 20): Promise<AgentTrace[]> {
   const res = await apiFetch(`/v1/managed-agents/${agentId}/traces?limit=${limit}`);
-  if (!res.ok) throw new Error(`Failed: ${res.status}`);
+  if (!res.ok) throw new Error(tx('Failed: {0}', res.status));
   const data = await res.json();
   return data.traces || [];
 }
 
 export async function fetchAgentTrace(agentId: string, traceId: string): Promise<AgentTraceDetail> {
   const res = await apiFetch(`/v1/managed-agents/${agentId}/traces/${traceId}`);
-  if (!res.ok) throw new Error(`Failed: ${res.status}`);
+  if (!res.ok) throw new Error(tx('Failed: {0}', res.status));
   return res.json();
 }
 
@@ -1137,10 +1156,10 @@ export async function getMemoryStats(): Promise<MemoryStats> {
   try {
     res = await apiFetch(`/v1/memory/stats`);
   } catch {
-    throw new Error('Could not reach the OpenJarvis API. Check the server status and API URL, then retry.');
+    throw new Error(tx('Could not reach the OpenJarvis API. Check the server status and API URL, then retry.'));
   }
   if (!res.ok) {
-    const detail = await memoryErrorDetail(res, 'Memory status request failed');
+    const detail = await memoryErrorDetail(res, tx('Memory status request failed'));
     throw new Error(`${detail} (HTTP ${res.status})`);
   }
   return res.json();
@@ -1152,7 +1171,7 @@ export async function searchMemory(query: string, topK: number = 5): Promise<Mem
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ query, top_k: topK }),
   });
-  if (!res.ok) throw new Error('Failed to search memory');
+  if (!res.ok) throw new Error(tx('Failed to search memory'));
   const data = await res.json();
   return data.results;
 }
@@ -1163,7 +1182,7 @@ export async function storeMemory(content: string, metadata?: Record<string, unk
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ content, metadata }),
   });
-  if (!res.ok) throw new Error(await memoryErrorDetail(res, 'Failed to store memory'));
+  if (!res.ok) throw new Error(await memoryErrorDetail(res, tx('Failed to store memory')));
 }
 
 export async function indexMemoryPath(path: string): Promise<{ chunks_indexed: number; note?: string }> {
@@ -1172,13 +1191,13 @@ export async function indexMemoryPath(path: string): Promise<{ chunks_indexed: n
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ path }),
   });
-  if (!res.ok) throw new Error(await memoryErrorDetail(res, 'Failed to index path'));
+  if (!res.ok) throw new Error(await memoryErrorDetail(res, tx('Failed to index path')));
   return res.json();
 }
 
 export async function getMemoryConfig(): Promise<MemoryConfig> {
   const res = await apiFetch(`/v1/memory/config`);
-  if (!res.ok) throw new Error('Failed to fetch memory config');
+  if (!res.ok) throw new Error(tx('Failed to fetch memory config'));
   return res.json();
 }
 
@@ -1200,19 +1219,19 @@ export interface PendingApproval {
 
 export async function fetchPendingApprovals(): Promise<PendingApproval[]> {
   const res = await apiFetch(`/v1/approvals/pending`);
-  if (!res.ok) throw new Error(`Failed: ${res.status}`);
+  if (!res.ok) throw new Error(tx('Failed: {0}', res.status));
   const data = await res.json();
   return data.actions || [];
 }
 
 export async function approveAction(actionId: string): Promise<void> {
   const res = await apiFetch(`/v1/approvals/${actionId}/approve`, { method: 'POST' });
-  if (!res.ok) throw new Error(`Failed: ${res.status}`);
+  if (!res.ok) throw new Error(tx('Failed: {0}', res.status));
 }
 
 export async function denyAction(actionId: string): Promise<void> {
   const res = await apiFetch(`/v1/approvals/${actionId}/deny`, { method: 'POST' });
-  if (!res.ok) throw new Error(`Failed: ${res.status}`);
+  if (!res.ok) throw new Error(tx('Failed: {0}', res.status));
 }
 
 // ---------------------------------------------------------------------------
@@ -1232,7 +1251,7 @@ export async function getInferenceSource(): Promise<InferenceSource> {
       const { invoke } = await import('@tauri-apps/api/core');
       return await invoke<InferenceSource>('get_inference_source');
     } catch (e: any) {
-      throw new Error(e?.message ?? e ?? 'Failed to read inference source');
+      throw new Error(e?.message ?? e ?? tx('Failed to read inference source'));
     }
   }
   return { kind: 'ollama' };
@@ -1242,7 +1261,7 @@ export async function setInferenceSource(
   src: InferenceSource & { apiKey?: string },
   options: { pending?: boolean } = {},
 ): Promise<void> {
-  if (!isTauri()) throw new Error('Inference source is configurable in the desktop app only.');
+  if (!isTauri()) throw new Error(tx('Inference source is configurable in the desktop app only.'));
   try {
     const { invoke } = await import('@tauri-apps/api/core');
     await invoke<void>('set_inference_source', {
@@ -1256,7 +1275,7 @@ export async function setInferenceSource(
   } catch (e: any) {
     // Surface the backend's actionable error strings (e.g. "A server URL is
     // required…", "Could not store the API key…") as proper Error instances.
-    throw new Error(e?.message ?? e ?? 'Failed to save inference source');
+    throw new Error(e?.message ?? e ?? tx('Failed to save inference source'));
   }
 }
 

@@ -131,3 +131,8 @@ learning.db
 minion_logs/
 *.oj-debug.json
 oj-debug.*.json
+
+# Phone app
+frontend/dist-mobile/
+*.jks
+*.keystore

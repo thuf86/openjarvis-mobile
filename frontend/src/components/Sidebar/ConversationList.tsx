@@ -1,6 +1,8 @@
 import { Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { useAppStore } from '../../lib/store';
+import { isSmallScreen } from '../../lib/mobile/platform';
+import { tx } from '../../lib/i18n';
 
 interface Props {
   searchQuery: string;
@@ -9,12 +11,12 @@ interface Props {
 function formatRelativeTime(timestamp: number): string {
   const diff = Date.now() - timestamp;
   const minutes = Math.floor(diff / 60000);
-  if (minutes < 1) return 'Just now';
-  if (minutes < 60) return `${minutes}m ago`;
+  if (minutes < 1) return tx('Just now');
+  if (minutes < 60) return tx('{0}m ago', minutes);
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
+  if (hours < 24) return tx('{0}h ago', hours);
   const days = Math.floor(hours / 24);
-  if (days < 7) return `${days}d ago`;
+  if (days < 7) return tx('{0}d ago', days);
   return new Date(timestamp).toLocaleDateString();
 }
 
@@ -37,7 +39,7 @@ export function ConversationList({ searchQuery }: Props) {
   if (filtered.length === 0) {
     return (
       <div className="px-3 py-8 text-center text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
-        {searchQuery ? 'No matching chats' : 'No conversations yet'}
+        {searchQuery ? tx('No matching chats') : tx('No conversations yet')}
       </div>
     );
   }
@@ -65,6 +67,7 @@ export function ConversationList({ searchQuery }: Props) {
               onClick={() => {
                 selectConversation(conv.id);
                 navigate('/');
+                if (isSmallScreen()) useAppStore.getState().setSidebarOpen(false);
               }}
               className="flex-1 text-left px-3 py-2 min-w-0 cursor-pointer"
             >
@@ -75,7 +78,7 @@ export function ConversationList({ searchQuery }: Props) {
                   fontWeight: isActive ? 500 : 400,
                 }}
               >
-                {conv.title}
+                {conv.title === 'New chat' ? tx('New chat') : conv.title}
               </div>
               <div className="text-[11px] mt-0.5" style={{ color: 'var(--color-text-tertiary)' }}>
                 {formatRelativeTime(conv.updatedAt)}
@@ -87,7 +90,7 @@ export function ConversationList({ searchQuery }: Props) {
                 deleteConversation(conv.id);
               }}
               disabled={isStreaming}
-              className="p-1.5 mr-1 rounded opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer disabled:cursor-not-allowed disabled:opacity-30"
+              className="touch-visible p-1.5 mr-1 rounded opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer disabled:cursor-not-allowed disabled:opacity-30"
               style={{ color: 'var(--color-text-tertiary)' }}
               onMouseEnter={(e) => {
                 if (!isStreaming) e.currentTarget.style.color = 'var(--color-error)';
@@ -95,8 +98,8 @@ export function ConversationList({ searchQuery }: Props) {
               onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--color-text-tertiary)')}
               title={
                 isStreaming
-                  ? 'Stop generating before deleting this conversation'
-                  : 'Delete conversation'
+                  ? tx('Stop generating before deleting this conversation')
+                  : tx('Delete conversation')
               }
             >
               <Trash2 size={14} />

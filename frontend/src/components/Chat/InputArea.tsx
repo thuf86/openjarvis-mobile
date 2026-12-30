@@ -11,6 +11,8 @@ import {
   engineFromCompletionChunk,
   resolveChatEngine,
 } from '../../lib/chat-telemetry';
+import { isMobileApp } from '../../lib/mobile/platform';
+import { isDeviceModel, modelLabel } from '../../lib/mobile/local-ai';
 import { MicButton } from './MicButton';
 import { useSpeech } from '../../hooks/useSpeech';
 import type {
@@ -21,6 +23,7 @@ import type {
   TokenUsage,
   ToolCallInfo,
 } from '../../types';
+import { tx } from '../../lib/i18n';
 
 // While Deep Research is toggled on, poll connected sources for sync
 // progress so we can surface "Searching over N items — sync in progress"
@@ -102,6 +105,7 @@ export function InputArea() {
   const deepResearch = useAppStore((s) => s.deepResearch);
   const setDeepResearch = useAppStore((s) => s.setDeepResearch);
   const corpusSync = useResearchCorpusSync(deepResearch);
+  const canResearch = useAppStore((s) => !isMobileApp() || s.apiReachable === true);
   const isCurrentChatStreaming = streamState.isStreaming && streamState.conversationId === activeId;
 
   const {
@@ -152,7 +156,9 @@ export function InputArea() {
         // Error is captured in useSpeech
       }
     } else {
-      await startRecording();
+      // The phone's dictation sheet stops by itself and returns the text.
+      const text = await startRecording();
+      if (text) setInput((prev) => (prev ? prev + ' ' + text : text));
     }
   }, [speechState, startRecording, stopRecording]);
 
@@ -176,7 +182,7 @@ export function InputArea() {
     const content = input.trim();
     if (!content || streamState.isStreaming) return;
     if (!selectedModel) {
-      toast.error('Pick a model first (⌘K)');
+      toast.error(isMobileApp() ? tx('Choose a model at the top first') : tx('Pick a model first (⌘K)'));
       return;
     }
 
@@ -237,7 +243,7 @@ export function InputArea() {
     setStreamState({
       conversationId: convId,
       isStreaming: true,
-      phase: deepResearch ? 'Researching...' : 'Generating...',
+      phase: deepResearch ? tx('Researching...') : tx('Generating...'),
       elapsedMs: 0,
       activeToolCalls: [],
       content: '',
@@ -247,15 +253,16 @@ export function InputArea() {
       level: 'info',
       category: 'chat',
       message: deepResearch
-        ? `Research: "${content.slice(0, 80)}${content.length > 80 ? '...' : ''}"`
-        : `Request: "${content.slice(0, 80)}${content.length > 80 ? '...' : ''}" → ${selectedModel}`,
+        ? tx('Research: "{0}{1}"', content.slice(0, 80), content.length > 80 ? '...' : '')
+        : tx('Request: "{0}{1}" → {2}', content.slice(0, 80), content.length > 80 ? '...' : '', selectedModel),
     });
 
     try {
       if (deepResearch) {
         for await (const ev of streamResearch(
           content,
-          selectedModel,
+          // Research runs on the computer, which picks its own model.
+          isDeviceModel(selectedModel) ? undefined : selectedModel,
           controller.signal,
         )) {
           if (ev.type === 'search_call') {
@@ -267,7 +274,7 @@ export function InputArea() {
               status: 'pending',
             };
             researchTraces.push(trace);
-            setStreamState({ phase: `Searching: ${trace.query}` });
+            setStreamState({ phase: tx('Searching: {0}', trace.query) });
             updateLastAssistant(
               convId,
               accumulatedContent,
@@ -282,7 +289,7 @@ export function InputArea() {
               timestamp: Date.now(),
               level: 'info',
               category: 'tool',
-              message: `Search: "${trace.query}"${trace.person ? ` (person: ${trace.person})` : ''}`,
+              message: tx('Search: "{0}"{1}', trace.query, trace.person ? ` (${tx('person: {0}', trace.person)})` : ''),
             });
           } else if (ev.type === 'search_result') {
             const pending = [...researchTraces].reverse().find((t) => t.status === 'pending');
@@ -339,16 +346,16 @@ export function InputArea() {
             // missing, KnowledgeStore locked, etc.). Without surfacing the
             // message, the user sees only the generic "No response was
             // generated" fallback and has no way to self-diagnose.
-            const msg = ev.message || 'Research failed (no detail provided)';
+            const msg = ev.message || tx('Research failed (no detail provided)');
             accumulatedContent = accumulatedContent
-              ? `${accumulatedContent}\n\n**Research stopped:** ${msg}`
-              : `**Research failed:** ${msg}`;
+              ? tx('{0}\n\n**Research stopped:** {1}', accumulatedContent, msg)
+              : tx('**Research failed:** {0}', msg);
             setStreamState({ content: accumulatedContent, phase: '' });
             useAppStore.getState().addLogEntry({
               timestamp: Date.now(),
               level: 'error',
               category: 'chat',
-              message: `Deep Research error: ${msg}`,
+              message: tx('Deep Research error: {0}', msg),
             });
             toast.error(msg, { duration: 8000 });
           } else if (ev.type === 'done') {
@@ -384,12 +391,12 @@ export function InputArea() {
         const eventName = sseEvent.event;
 
         if (eventName === 'agent_turn_start') {
-          setStreamState({ phase: 'Agent thinking...' });
+          setStreamState({ phase: tx('Agent thinking...') });
         } else if (eventName === 'inference_start') {
-          setStreamState({ phase: 'Generating...' });
+          setStreamState({ phase: tx('Generating...') });
           useAppStore.getState().addLogEntry({
             timestamp: Date.now(), level: 'info', category: 'chat',
-            message: `Generating with ${selectedModel}...`,
+            message: tx('Generating with {0}...', modelLabel(selectedModel)),
           });
         } else if (eventName === 'tool_call_start') {
           try {
@@ -402,13 +409,13 @@ export function InputArea() {
             };
             toolCalls.push(tc);
             setStreamState({
-              phase: `Calling ${data.tool}...`,
+              phase: tx('Calling {0}...', data.tool),
               activeToolCalls: [...toolCalls],
             });
             updateLastAssistant(convId, accumulatedContent, [...toolCalls]);
             useAppStore.getState().addLogEntry({
               timestamp: Date.now(), level: 'info', category: 'tool',
-              message: `Calling ${data.tool}(${serializeToolCallArguments(data.arguments)})`,
+              message: tx('Calling {0}({1})', data.tool, serializeToolCallArguments(data.arguments)),
             });
           } catch {}
         } else if (eventName === 'tool_call_end') {
@@ -423,7 +430,7 @@ export function InputArea() {
               tc.result = data.result;
             }
             setStreamState({
-              phase: 'Generating...',
+              phase: tx('Generating...'),
               activeToolCalls: [...toolCalls],
             });
             updateLastAssistant(convId, accumulatedContent, [...toolCalls]);
@@ -459,14 +466,14 @@ export function InputArea() {
     } catch (err: any) {
       if (err.name === 'AbortError') {
         // User cancelled or model switch — keep whatever was accumulated
-        if (!accumulatedContent) accumulatedContent = '(Generation stopped)';
+        if (!accumulatedContent) accumulatedContent = tx('(Generation stopped)');
       } else {
         const errMsg = err?.message || String(err);
         accumulatedContent =
-          accumulatedContent || `Error: ${errMsg}`;
+          accumulatedContent || tx('Error: {0}', errMsg);
         useAppStore.getState().addLogEntry({
           timestamp: Date.now(), level: 'error', category: 'chat',
-          message: `Stream error: ${errMsg}`,
+          message: tx('Stream error: {0}', errMsg),
         });
       }
       // If we tore out mid-research, make sure the live System panel
@@ -474,7 +481,7 @@ export function InputArea() {
       useAppStore.getState().setLiveEnergy(null);
     } finally {
       if (!accumulatedContent) {
-        accumulatedContent = 'No response was generated. Please try again.';
+        accumulatedContent = tx('No response was generated. Please try again.');
       }
       const totalMs = Date.now() - startTime;
       const appState = useAppStore.getState();
@@ -517,7 +524,7 @@ export function InputArea() {
       resetStream();
       useAppStore.getState().addLogEntry({
         timestamp: Date.now(), level: 'info', category: 'chat',
-        message: `Response: ${accumulatedContent.length} chars`,
+        message: tx('Response: {0} chars', accumulatedContent.length),
       });
       abortRef.current = null;
 
@@ -547,7 +554,8 @@ export function InputArea() {
   ]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    // On a phone Enter starts a new line; the button sends.
+    if (e.key === 'Enter' && !e.shiftKey && !isMobileApp()) {
       e.preventDefault();
       sendMessage();
     }
@@ -556,7 +564,7 @@ export function InputArea() {
   return (
     <div className="px-4 pb-4 pt-2" style={{ maxWidth: 'var(--chat-max-width)', margin: '0 auto', width: '100%' }}>
       <div className="mb-2 flex flex-col gap-1">
-        <div className="flex items-center gap-2">
+        {canResearch && <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => setDeepResearch(!deepResearch)}
@@ -568,27 +576,27 @@ export function InputArea() {
               border: `1px solid ${deepResearch ? 'var(--color-accent)' : 'var(--color-border)'}`,
               color: deepResearch ? 'var(--color-accent)' : 'var(--color-text-tertiary)',
             }}
-            title={deepResearch ? 'Deep Research: on' : 'Deep Research: off'}
+            title={deepResearch ? tx('Deep Research: on') : tx('Deep Research: off')}
           >
             <Search size={12} />
-            Deep Research
+            {tx('Deep Research')}
           </button>
-        </div>
+        </div>}
         {deepResearch && corpusSync.syncing && corpusSync.itemsSynced > 0 && (
           <div
             className="text-[11px] leading-snug"
             style={{ color: 'var(--color-text-tertiary)' }}
           >
-            Searching over{' '}
+            {tx('Searching over')}{' '}
             <span key={corpusSync.itemsSynced} className="sync-bump" style={{ color: 'var(--color-text-secondary)' }}>
               {corpusSync.itemsSynced.toLocaleString()}
             </span>{' '}
-            items — sync in progress, results will improve as more data is indexed.
+            {tx('items — sync in progress, results will improve as more data is indexed.')}
           </div>
         )}
       </div>
       <div
-        className="flex items-center gap-2 rounded-2xl px-4 py-3 transition-shadow"
+        className="flex items-center gap-2 rounded-2xl px-4 py-3 max-md:py-1.5 max-md:pr-2 transition-shadow"
         style={{
           background: 'var(--color-input-bg)',
           border: '1px solid var(--color-input-border)',
@@ -600,18 +608,18 @@ export function InputArea() {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder={selectedModel ? 'Message OpenJarvis...' : 'Pick a model first (⌘K)...'}
+          placeholder={selectedModel ? tx('Message OpenJarvis...') : isMobileApp() ? tx('Choose a model at the top first') : tx('Pick a model first (⌘K)...')}
           rows={1}
-          className="flex-1 bg-transparent outline-none resize-none text-sm leading-relaxed"
+          className="flex-1 min-w-0 bg-transparent outline-none resize-none text-sm max-md:text-base leading-relaxed"
           style={{ color: 'var(--color-text)', maxHeight: '200px' }}
           disabled={streamState.isStreaming || modelLoading}
         />
         {isCurrentChatStreaming ? (
           <button
             onClick={stopStreaming}
-            className="p-2 rounded-xl transition-colors shrink-0 cursor-pointer"
+            className="p-2 max-md:p-3 rounded-xl transition-colors shrink-0 cursor-pointer"
             style={{ background: 'var(--color-error)', color: 'var(--color-on-accent)' }}
-            title="Stop generating"
+            title={tx('Stop generating')}
           >
             <Square size={16} />
           </button>
@@ -626,8 +634,9 @@ export function InputArea() {
             <button
               onClick={sendMessage}
               disabled={streamState.isStreaming || !input.trim() || modelLoading || !selectedModel}
-              title={selectedModel ? 'Send message' : 'Pick a model first (⌘K)'}
-              className="p-2 rounded-xl transition-colors shrink-0 cursor-pointer disabled:opacity-30 disabled:cursor-default"
+              aria-label={tx('Send message')}
+              title={selectedModel ? tx('Send message') : tx('Pick a model first (⌘K)')}
+              className="p-2 max-md:p-3 rounded-xl transition-colors shrink-0 cursor-pointer disabled:opacity-30 disabled:cursor-default"
               style={{
                 background: input.trim() ? 'var(--color-accent)' : 'var(--color-bg-tertiary)',
                 color: input.trim() ? 'white' : 'var(--color-text-tertiary)',
@@ -638,10 +647,10 @@ export function InputArea() {
           </div>
         )}
       </div>
-      <div className="flex items-center justify-center mt-2 text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>
+      <div className="max-md:hidden flex items-center justify-center mt-2 text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>
         <span>
-          <kbd className="font-mono">Enter</kbd> to send &middot;{' '}
-          <kbd className="font-mono">Shift+Enter</kbd> for new line
+          <kbd className="font-mono">Enter</kbd> {tx('to send ·')}{' '}
+          <kbd className="font-mono">Shift+Enter</kbd> {tx('for new line')}
         </span>
       </div>
     </div>
