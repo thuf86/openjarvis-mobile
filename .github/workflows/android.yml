@@ -35,13 +35,26 @@ jobs:
           sudo apt-get install -y -qq ninja-build > /dev/null
           pip install --break-system-packages -q gguf numpy
           CMAKE_BUILD_PARALLEL_LEVEL=4 bash scripts/test-native-engine.sh | grep -E "^(ok|FAIL|ALL|[0-9]+ FAIL)"
+      # llama.cpp takes most of the build and only changes with its pinned commit.
+      - uses: actions/cache/restore@v4
+        with:
+          path: frontend/android/app/.cxx
+          key: cxx-${{ hashFiles('frontend/android/app/src/main/cpp/CMakeLists.txt', 'frontend/android/app/build.gradle') }}-${{ github.run_id }}
+          restore-keys: |
+            cxx-${{ hashFiles('frontend/android/app/src/main/cpp/CMakeLists.txt', 'frontend/android/app/build.gradle') }}-
+            cxx-
       - name: Android
         working-directory: frontend/android
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" "cmake;3.31.6" > /dev/null
-          bash ./gradlew --no-daemon :app:testDebugUnitTest :app:lintRelease :app:assembleRelease :app:assembleE2e
+          bash ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease :app:assembleE2e
           ls -la app/build/outputs/apk/*/
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: frontend/android/app/.cxx
+          key: cxx-${{ hashFiles('frontend/android/app/src/main/cpp/CMakeLists.txt', 'frontend/android/app/build.gradle') }}-${{ github.run_id }}
       # Unsigned on purpose: the signing key never reaches GitHub. A draft
       # release is visible to maintainers only.
       - name: Keep the packages
@@ -51,6 +64,14 @@ jobs:
           cp android/app/build/outputs/apk/release/*.apk /tmp/apk/openjarvis-unsigned.apk
           cp android/app/build/outputs/apk/e2e/*.apk /tmp/apk/openjarvis-e2e.apk
           gh release create "ci-${{ github.run_id }}" --draft --title "ci-${{ github.run_id }}" --notes "Build ${{ github.sha }}" /tmp/apk/*.apk
+      # Lint 9.4 can crash while writing its own report, so it informs only.
+      - name: Lint
+        if: always()
+        continue-on-error: true
+        working-directory: frontend/android
+        run: |
+          bash ./gradlew --no-daemon :app:lintRelease --stacktrace > /tmp/lint.log 2>&1 || grep -A12 "Caused by" /tmp/lint.log | tail -40
+          grep -E "<issue|id=|message=|file=" app/build/reports/lint-results-release.xml || true
 
   device:
     needs: build

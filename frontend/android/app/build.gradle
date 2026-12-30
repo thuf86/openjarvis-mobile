@@ -65,6 +65,9 @@ android {
     lint {
         // Findings in the generated Capacitor project are not ours to fix.
         checkDependencies = false
+        htmlReport = false
+        textReport = false
+        xmlReport = true
     }
 }
 
