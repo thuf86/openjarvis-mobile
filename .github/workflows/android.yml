@@ -90,6 +90,8 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "21" }
       - uses: astral-sh/setup-uv@v6
+        # Saving the cache fails while the server is still using it.
+        with: { enable-cache: false }
       - name: OpenJarvis server
         run: |
           uv sync --extra server --python 3.12 -q
