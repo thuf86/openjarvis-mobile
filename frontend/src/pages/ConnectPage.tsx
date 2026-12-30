@@ -155,11 +155,11 @@ export function ConnectPage() {
         )}
 
         {mode === 'manual' && (
-          <>
+          <form className="flex flex-col gap-3" noValidate onSubmit={(e) => { e.preventDefault(); void connectManually(); }}>
             <label className="text-sm flex flex-col gap-1" style={{ color: 'var(--color-text-secondary)' }}>
               {tx('Computer address')}
               <input
-                type="url" inputMode="url" value={address} placeholder="192.168.0.10:8000"
+                type="url" inputMode="url" enterKeyHint="next" value={address} placeholder="192.168.0.10:8000"
                 onChange={(e) => setAddress(e.target.value)}
                 autoCapitalize="off" autoCorrect="off" spellCheck={false}
                 className={inputClass} style={inputStyle}
@@ -168,15 +168,15 @@ export function ConnectPage() {
             <label className="text-sm flex flex-col gap-1" style={{ color: 'var(--color-text-secondary)' }}>
               {tx('Access key')}
               <input
-                type="password" value={key} placeholder="oj_sk_..." autoComplete="off"
+                type="password" value={key} placeholder="oj_sk_..." autoComplete="off" enterKeyHint="go"
                 onChange={(e) => setKey(e.target.value)}
                 className={inputClass} style={inputStyle}
               />
             </label>
-            <Button tone="primary" onClick={connectManually} disabled={busy || !address.trim()}>
+            <Button type="submit" tone="primary" disabled={busy || !address.trim()}>
               {tx('Connect')}
             </Button>
-          </>
+          </form>
         )}
         {error && <Notice tone="error">{error}</Notice>}
       </Card>

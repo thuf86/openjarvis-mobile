@@ -1,3 +1,5 @@
+import { tx } from './i18n';
+import { isDeviceModel } from './mobile/local-ai';
 const CLOUD_PREFIXES = [
   'gpt-',
   'o1-',
@@ -49,6 +51,8 @@ export function resolveChatEngine({
   selectedModel: string;
   selectedOwner?: string;
 }): string {
+  // Also when stopped early, before any finish chunk arrives.
+  if (isDeviceModel(selectedModel)) return tx('phone');
   // The finish chunk describes the backend that handled this exact request.
   // /v1/info describes only the server's configured wrapper (often "multi").
   if (routedEngine?.trim()) return routedEngine.trim();

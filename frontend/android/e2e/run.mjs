@@ -45,7 +45,17 @@ async function step(name, action) {
 const tap = async (selector, options = {}) => {
   const target = typeof selector === 'string' ? page.locator(selector).first() : selector;
   await target.waitFor({ timeout: 60000, ...options });
-  await target.click({ force: true, timeout: 60000 });
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await target.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+      await target.click({ force: true, timeout: 15000 });
+      return;
+    } catch (error) {
+      // The keyboard may still be sliding and moving everything.
+      if (attempt === 4) throw error;
+      await sleep(1500);
+    }
+  }
 };
 const tab = (name) => tap(`nav[aria-label="Navegação principal"] >> text=${name}`);
 const send = async (text) => {
@@ -135,7 +145,7 @@ await step('10 wrong key is explained', async () => {
 });
 await step('11 connects over plain HTTP', async () => {
   await page.fill('input[type=password]', process.env.JARVIS_KEY);
-  await tap(page.locator('button:text-is("Conectar")'));
+  await page.press('input[type=password]', 'Enter');
   await page.waitForSelector('textarea[placeholder*="Mensagem"]');
 });
 await step('12 chats with the computer', async () => {
@@ -187,10 +197,18 @@ await step('19 deletes a model', async () => {
 
 await step('20 recovers when Android ends the page process', async () => {
   const session = await page.context().newCDPSession(page);
+  const before = adb('shell', 'pidof', PKG).toString();
   session.send('Page.crash').catch(() => {});
-  await sleep(8000);
-  await open();
-  await page.waitForSelector('header button[aria-label="Abrir menu"]', { timeout: 60000 });
+  await sleep(10000);
+  if (adb('shell', 'pidof', PKG).toString() !== before) throw new Error('the app process died');
+  // Read through accessibility: the inspector cannot follow the new page.
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    // The first dump only turns accessibility on in the new page.
+    adb('shell', 'uiautomator', 'dump', '/sdcard/ui.xml');
+    if (adb('shell', 'cat', '/sdcard/ui.xml').toString().includes('Abrir menu')) return;
+    await sleep(3000);
+  }
+  throw new Error('blank screen');
 });
 
 const log = adb('logcat', '-d').toString();
